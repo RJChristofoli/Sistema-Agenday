@@ -11,28 +11,54 @@ Sistema de agendamento moderno e eficiente construído com React, Next.js 14 e T
 
 ## 📁 Arquitetura do Projeto
 
-O projeto segue uma arquitetura limpa e escalável:
+O projeto segue uma **arquitetura baseada em features** (Feature-Based Architecture), separando claramente o que é específico de cada feature do que é geral e reutilizável:
 
 ```
 src/
-├── app/                    # App Router do Next.js 14
+├── app/                    # App Router do Next.js 14 (rotas)
 │   ├── layout.tsx         # Layout raiz
-│   └── page.tsx           # Página inicial
-├── components/             # Componentes React
+│   └── page.tsx           # Página inicial (usa features)
+│
+├── features/               # 🎯 Features/Páginas com código específico
+│   └── home/              # Exemplo: Feature Home
+│       ├── components/    # Componentes específicos da feature
+│       │   ├── WelcomeCard.tsx
+│       │   └── index.ts
+│       ├── pages/         # Páginas da feature
+│       │   └── HomePage.tsx
+│       ├── hooks/         # Hooks específicos da feature
+│       │   ├── useHome.ts
+│       │   └── index.ts
+│       ├── services/      # Serviços específicos da feature
+│       │   ├── homeService.ts
+│       │   └── index.ts
+│       ├── types/         # Tipos específicos da feature
+│       │   └── index.ts
+│       ├── constants/     # Constantes específicas da feature
+│       │   └── index.ts
+│       └── index.ts       # Exportações públicas da feature
+│
+├── components/             # Componentes gerais/reutilizáveis
 │   └── ui/                # Componentes de UI reutilizáveis
 │       ├── Button.tsx
 │       └── index.ts
-├── lib/                   # Utilitários e helpers
+│
+├── lib/                   # Utilitários e helpers gerais
 │   └── utils.ts
-├── hooks/                 # Custom React Hooks
+│
+├── hooks/                 # Custom React Hooks gerais
 │   ├── useLocalStorage.ts
 │   └── index.ts
-├── services/              # Serviços e integrações com API
+│
+├── services/              # Serviços gerais (API base, etc.)
 │   └── api.ts
-├── types/                 # Definições de tipos TypeScript
+│
+├── types/                 # Definições de tipos TypeScript gerais
 │   └── index.ts
-├── constants/             # Constantes da aplicação
+│
+├── constants/             # Constantes gerais da aplicação
 │   └── index.ts
+│
 └── styles/                # Estilos globais
     └── globals.css
 ```
@@ -99,29 +125,49 @@ npm run type-check   # Verifica tipos TypeScript sem compilar
 
 ## 📝 Estrutura de Pastas Detalhada
 
-### `/src/app`
-Contém as rotas e layouts usando o App Router do Next.js 14. Cada pasta representa uma rota.
+### `/src/app` - Rotas do Next.js
+Contém as rotas e layouts usando o App Router do Next.js 14. Cada pasta representa uma rota. As páginas devem importar e usar componentes das features.
 
-### `/src/components`
-Componentes React reutilizáveis organizados por categoria:
-- `ui/` - Componentes de interface básicos (Button, Input, etc.)
+### `/src/features` - Features Específicas ⭐
+**Esta é a pasta principal para desenvolvimento!** Cada feature contém tudo que é específico dela:
+- `components/` - Componentes usados apenas nesta feature
+- `pages/` - Páginas da feature
+- `hooks/` - Hooks específicos da feature
+- `services/` - Serviços/API específicos da feature
+- `types/` - Tipos TypeScript específicos
+- `constants/` - Constantes específicas
+- `index.ts` - Exportações públicas (API da feature)
 
-### `/src/lib`
-Funções utilitárias e helpers que podem ser usados em toda a aplicação.
+**Exemplo de uso:**
+```typescript
+// src/app/page.tsx
+import { HomePage } from '@/features/home'
 
-### `/src/hooks`
-Custom hooks React para lógica reutilizável.
+export default function Home() {
+  return <HomePage />
+}
+```
 
-### `/src/services`
-Serviços para comunicação com APIs externas e lógica de negócio.
+### `/src/components` - Componentes Gerais
+Componentes React reutilizáveis que podem ser usados em múltiplas features:
+- `ui/` - Componentes de interface básicos (Button, Input, Card, etc.)
 
-### `/src/types`
-Definições de tipos TypeScript compartilhados.
+### `/src/lib` - Utilitários Gerais
+Funções utilitárias e helpers que podem ser usados em toda a aplicação (formatação, validação, etc.).
 
-### `/src/constants`
-Constantes da aplicação (rotas, endpoints, etc.).
+### `/src/hooks` - Hooks Gerais
+Custom hooks React para lógica reutilizável em múltiplas features.
 
-### `/src/styles`
+### `/src/services` - Serviços Gerais
+Serviços base para comunicação com APIs (cliente HTTP, configurações, etc.).
+
+### `/src/types` - Tipos Gerais
+Definições de tipos TypeScript compartilhados entre features.
+
+### `/src/constants` - Constantes Gerais
+Constantes da aplicação usadas globalmente (rotas, endpoints base, etc.).
+
+### `/src/styles` - Estilos Globais
 Estilos globais e configurações CSS.
 
 ## 🔧 Configuração
@@ -139,10 +185,16 @@ NEXT_PUBLIC_API_URL=http://localhost:3000/api
 O projeto está configurado com path aliases para facilitar imports:
 
 ```typescript
+// Imports de features
+import { HomePage } from '@/features/home'
+import { useHome } from '@/features/home/hooks'
+
+// Imports gerais
 import { Button } from '@/components/ui'
 import { api } from '@/services/api'
 import { useLocalStorage } from '@/hooks'
 import type { BaseEntity } from '@/types'
+import { formatDate } from '@/lib/utils'
 ```
 
 ## 🎨 Estilização
@@ -152,10 +204,24 @@ O projeto utiliza Tailwind CSS para estilização. Os estilos globais estão em 
 ## 📚 Próximos Passos
 
 1. Configure suas variáveis de ambiente
-2. Adicione suas rotas em `src/app`
-3. Crie seus componentes em `src/components`
-4. Configure seus serviços de API em `src/services`
-5. Defina seus tipos em `src/types`
+2. **Crie uma nova feature em `src/features/[nome-feature]`** seguindo a estrutura:
+   - `components/` - Componentes específicos
+   - `pages/` - Páginas da feature
+   - `hooks/` - Hooks específicos
+   - `services/` - Serviços específicos
+   - `types/` - Tipos específicos
+   - `constants/` - Constantes específicas
+   - `index.ts` - Exportações públicas
+3. Crie a rota em `src/app/[rota]/page.tsx` que importa a feature
+4. Use componentes gerais de `src/components/ui` quando necessário
+5. Use utilitários de `src/lib` para funções reutilizáveis
+
+## 🎯 Princípios da Arquitetura
+
+- **Separação clara**: Código específico de features fica em `features/`, código geral fica nas pastas raiz
+- **Isolamento**: Cada feature é independente e pode ser desenvolvida separadamente
+- **Reutilização**: Componentes, hooks e utilitários gerais são compartilhados
+- **Escalabilidade**: Fácil adicionar novas features sem afetar as existentes
 
 ## 🤝 Contribuindo
 
