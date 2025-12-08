@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { User, Calendar, Shield, Bell, Camera, Plus, Trash2, Save } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -10,14 +10,81 @@ import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { mockProfessional, mockScheduleConfig, dayNames } from '@/data/mockData'
+import { settingsService } from '../services/settingsService'
+import { dayNames } from '@/data/mockData'
 import { toast } from 'sonner'
+import type { Professional, ScheduleConfig, Settings } from '@/types'
 
 export function SettingsPage() {
-  const [scheduleConfig, setScheduleConfig] = useState(mockScheduleConfig)
+  const [professional, setProfessional] = useState<Professional | null>(null)
+  const [scheduleConfig, setScheduleConfig] = useState<ScheduleConfig[]>([])
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [loading, setLoading] = useState(true)
 
-  const handleSave = () => {
-    toast.success('Configurações salvas com sucesso!')
+  useEffect(() => {
+    async function loadData() {
+      try {
+        setLoading(true)
+        const [prof, schedule, settingsData] = await Promise.all([
+          settingsService.getProfessional(),
+          settingsService.getScheduleConfig(),
+          settingsService.getSettings(),
+        ])
+
+        setProfessional(prof)
+        setScheduleConfig(schedule)
+        setSettings(settingsData)
+      } catch (error) {
+        console.error('Error loading settings data:', error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    loadData()
+  }, [])
+
+  const handleSaveProfile = async () => {
+    if (!professional) return
+    try {
+      await settingsService.updateProfessional(professional)
+      toast.success('Perfil atualizado com sucesso!')
+    } catch (error) {
+      toast.error('Erro ao atualizar perfil')
+      console.error(error)
+    }
+  }
+
+  const handleSaveSchedule = async () => {
+    try {
+      await settingsService.updateScheduleConfig(scheduleConfig)
+      toast.success('Horários salvos com sucesso!')
+    } catch (error) {
+      toast.error('Erro ao salvar horários')
+      console.error(error)
+    }
+  }
+
+  const handleSavePolicies = async () => {
+    if (!settings) return
+    try {
+      await settingsService.updateSettings(settings)
+      toast.success('Políticas salvas com sucesso!')
+    } catch (error) {
+      toast.error('Erro ao salvar políticas')
+      console.error(error)
+    }
+  }
+
+  const handleSaveNotifications = async () => {
+    if (!settings) return
+    try {
+      await settingsService.updateSettings(settings)
+      toast.success('Preferências de notificação salvas com sucesso!')
+    } catch (error) {
+      toast.error('Erro ao salvar preferências')
+      console.error(error)
+    }
   }
 
   const toggleDay = (dayIndex: number) => {
@@ -25,6 +92,16 @@ export function SettingsPage() {
       prev.map((config) =>
         config.dayOfWeek === dayIndex ? { ...config, enabled: !config.enabled } : config,
       ),
+    )
+  }
+
+  if (loading || !professional || !settings) {
+    return (
+      <div className="p-6 lg:p-8">
+        <div className="text-center py-12">
+          <p className="text-muted-foreground">Carregando...</p>
+        </div>
+      </div>
     )
   }
 
@@ -61,7 +138,7 @@ export function SettingsPage() {
               <div className="flex flex-col items-center gap-3">
                 <div className="w-24 h-24 rounded-full bg-primary/10 flex items-center justify-center">
                   <span className="text-3xl font-bold text-primary">
-                    {mockProfessional.name
+                    {professional.name
                       .split(' ')
                       .map((n) => n[0])
                       .slice(0, 2)
@@ -77,23 +154,39 @@ export function SettingsPage() {
               <div className="flex-1 grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2 sm:col-span-2">
                   <Label>Nome completo</Label>
-                  <Input defaultValue={mockProfessional.name} />
+                  <Input
+                    value={professional.name}
+                    onChange={(e) => setProfessional({ ...professional, name: e.target.value })}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label>E-mail</Label>
-                  <Input type="email" defaultValue={mockProfessional.email} />
+                  <Input
+                    type="email"
+                    value={professional.email}
+                    onChange={(e) => setProfessional({ ...professional, email: e.target.value })}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label>Telefone</Label>
-                  <Input defaultValue={mockProfessional.phone} />
+                  <Input
+                    value={professional.phone}
+                    onChange={(e) => setProfessional({ ...professional, phone: e.target.value })}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label>CRP</Label>
-                  <Input defaultValue={mockProfessional.crp} />
+                  <Input
+                    value={professional.crp}
+                    onChange={(e) => setProfessional({ ...professional, crp: e.target.value })}
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label>UF</Label>
-                  <Select defaultValue={mockProfessional.uf}>
+                  <Select
+                    value={professional.uf}
+                    onValueChange={(value) => setProfessional({ ...professional, uf: value })}
+                  >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -113,18 +206,39 @@ export function SettingsPage() {
               <div className="space-y-2">
                 <Label>Especialidades</Label>
                 <div className="flex flex-wrap gap-2">
-                  {mockProfessional.specialties.map((spec, i) => (
+                  {professional.specialties.map((spec, i) => (
                     <span
                       key={i}
                       className="px-3 py-1 bg-primary/10 text-primary rounded-full text-sm flex items-center gap-2"
                     >
                       {spec}
-                      <button className="hover:text-destructive">
+                      <button
+                        className="hover:text-destructive"
+                        onClick={() => {
+                          setProfessional({
+                            ...professional,
+                            specialties: professional.specialties.filter((_, idx) => idx !== i),
+                          })
+                        }}
+                      >
                         <Trash2 className="h-3 w-3" />
                       </button>
                     </span>
                   ))}
-                  <Button variant="outline" size="sm" className="rounded-full">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full"
+                    onClick={() => {
+                      const newSpec = prompt('Digite a nova especialidade:')
+                      if (newSpec) {
+                        setProfessional({
+                          ...professional,
+                          specialties: [...professional.specialties, newSpec],
+                        })
+                      }
+                    }}
+                  >
                     <Plus className="h-4 w-4 mr-1" />
                     Adicionar
                   </Button>
@@ -134,11 +248,22 @@ export function SettingsPage() {
               <div className="grid sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>Valor da sessão (R$)</Label>
-                  <Input type="number" defaultValue={mockProfessional.sessionValue} />
+                  <Input
+                    type="number"
+                    value={professional.sessionValue}
+                    onChange={(e) =>
+                      setProfessional({ ...professional, sessionValue: Number(e.target.value) })
+                    }
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label>Duração da sessão (minutos)</Label>
-                  <Select defaultValue={String(mockProfessional.sessionDuration)}>
+                  <Select
+                    value={String(professional.sessionDuration)}
+                    onValueChange={(value) =>
+                      setProfessional({ ...professional, sessionDuration: Number(value) })
+                    }
+                  >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -154,7 +279,7 @@ export function SettingsPage() {
               </div>
             </div>
 
-            <Button onClick={handleSave} className="mt-6 btn-gradient gap-2">
+            <Button onClick={handleSaveProfile} className="mt-6 btn-gradient gap-2">
               <Save className="h-4 w-4" />
               Salvar Alterações
             </Button>
@@ -188,9 +313,33 @@ export function SettingsPage() {
 
                     {config.enabled && (
                       <div className="flex items-center gap-2">
-                        <Input type="time" defaultValue={config.startTime} className="w-28" />
+                        <Input
+                          type="time"
+                          value={config.startTime}
+                          onChange={(e) => {
+                            setScheduleConfig((prev) =>
+                              prev.map((c) =>
+                                c.dayOfWeek === config.dayOfWeek
+                                  ? { ...c, startTime: e.target.value }
+                                  : c,
+                              ),
+                            )
+                          }}
+                          className="w-28"
+                        />
                         <span className="text-muted-foreground">às</span>
-                        <Input type="time" defaultValue={config.endTime} className="w-28" />
+                        <Input
+                          type="time"
+                          value={config.endTime}
+                          onChange={(e) => {
+                            setScheduleConfig((prev) =>
+                              prev.map((c) =>
+                                c.dayOfWeek === config.dayOfWeek ? { ...c, endTime: e.target.value } : c,
+                              ),
+                            )
+                          }}
+                          className="w-28"
+                        />
                       </div>
                     )}
                   </div>
@@ -206,7 +355,7 @@ export function SettingsPage() {
               </Button>
             </div>
 
-            <Button onClick={handleSave} className="mt-6 btn-gradient gap-2">
+            <Button onClick={handleSaveSchedule} className="mt-6 btn-gradient gap-2">
               <Save className="h-4 w-4" />
               Salvar Horários
             </Button>
@@ -224,7 +373,12 @@ export function SettingsPage() {
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label>Antecedência mínima para cancelar</Label>
-                    <Select defaultValue="24">
+                    <Select
+                      value={String(settings.cancellationMinHours)}
+                      onValueChange={(value) =>
+                        setSettings({ ...settings, cancellationMinHours: Number(value) })
+                      }
+                    >
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
@@ -237,7 +391,12 @@ export function SettingsPage() {
                   </div>
                   <div className="space-y-2">
                     <Label>Taxa de cancelamento tardio</Label>
-                    <Select defaultValue="50">
+                    <Select
+                      value={String(settings.cancellationLateFee)}
+                      onValueChange={(value) =>
+                        setSettings({ ...settings, cancellationLateFee: Number(value) })
+                      }
+                    >
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
@@ -256,7 +415,10 @@ export function SettingsPage() {
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label>Cobrança por falta</Label>
-                    <Select defaultValue="100">
+                    <Select
+                      value={String(settings.noShowFee)}
+                      onValueChange={(value) => setSettings({ ...settings, noShowFee: Number(value) })}
+                    >
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
@@ -269,7 +431,12 @@ export function SettingsPage() {
                   </div>
                   <div className="space-y-2">
                     <Label>Aviso após quantas faltas</Label>
-                    <Select defaultValue="2">
+                    <Select
+                      value={String(settings.noShowWarningAfter)}
+                      onValueChange={(value) =>
+                        setSettings({ ...settings, noShowWarningAfter: Number(value) })
+                      }
+                    >
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
@@ -286,13 +453,14 @@ export function SettingsPage() {
               <div className="space-y-2">
                 <Label>Mensagem de política (exibida ao paciente)</Label>
                 <Textarea
-                  defaultValue="Cancelamentos devem ser feitos com no mínimo 24h de antecedência. Faltas sem aviso prévio estão sujeitas a cobrança integral."
+                  value={settings.policyMessage}
+                  onChange={(e) => setSettings({ ...settings, policyMessage: e.target.value })}
                   className="min-h-[100px]"
                 />
               </div>
             </div>
 
-            <Button onClick={handleSave} className="mt-6 btn-gradient gap-2">
+            <Button onClick={handleSavePolicies} className="mt-6 btn-gradient gap-2">
               <Save className="h-4 w-4" />
               Salvar Políticas
             </Button>
@@ -310,7 +478,12 @@ export function SettingsPage() {
                   <p className="font-medium text-foreground">Novos agendamentos</p>
                   <p className="text-sm text-muted-foreground">Receber alerta quando um paciente agendar</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch
+                  checked={settings.notifyNewAppointments}
+                  onCheckedChange={(checked) =>
+                    setSettings({ ...settings, notifyNewAppointments: checked })
+                  }
+                />
               </div>
 
               <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
@@ -318,7 +491,10 @@ export function SettingsPage() {
                   <p className="font-medium text-foreground">Cancelamentos</p>
                   <p className="text-sm text-muted-foreground">Receber alerta quando um paciente cancelar</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch
+                  checked={settings.notifyCancellations}
+                  onCheckedChange={(checked) => setSettings({ ...settings, notifyCancellations: checked })}
+                />
               </div>
 
               <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
@@ -326,7 +502,10 @@ export function SettingsPage() {
                   <p className="font-medium text-foreground">Pagamentos</p>
                   <p className="text-sm text-muted-foreground">Receber alerta de pagamentos recebidos</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch
+                  checked={settings.notifyPayments}
+                  onCheckedChange={(checked) => setSettings({ ...settings, notifyPayments: checked })}
+                />
               </div>
 
               <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
@@ -334,7 +513,10 @@ export function SettingsPage() {
                   <p className="font-medium text-foreground">Resumo diário</p>
                   <p className="text-sm text-muted-foreground">Receber resumo da agenda no início do dia</p>
                 </div>
-                <Switch />
+                <Switch
+                  checked={settings.notifyDailySummary}
+                  onCheckedChange={(checked) => setSettings({ ...settings, notifyDailySummary: checked })}
+                />
               </div>
 
               <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
@@ -342,11 +524,14 @@ export function SettingsPage() {
                   <p className="font-medium text-foreground">Notificações por e-mail</p>
                   <p className="text-sm text-muted-foreground">Também enviar notificações por e-mail</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch
+                  checked={settings.notifyByEmail}
+                  onCheckedChange={(checked) => setSettings({ ...settings, notifyByEmail: checked })}
+                />
               </div>
             </div>
 
-            <Button onClick={handleSave} className="mt-6 btn-gradient gap-2">
+            <Button onClick={handleSaveNotifications} className="mt-6 btn-gradient gap-2">
               <Save className="h-4 w-4" />
               Salvar Preferências
             </Button>

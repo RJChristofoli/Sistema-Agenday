@@ -59,10 +59,17 @@ function generateEmail(firstName, lastName) {
   return `${firstName.toLowerCase()}.${lastName.toLowerCase()}@${domains[Math.floor(Math.random() * domains.length)]}`;
 }
 
-// Função para gerar data aleatória nos últimos 2 anos
+// Função para gerar data aleatória entre duas datas
 function randomDate(start = new Date(2023, 0, 1), end = new Date()) {
   const date = new Date(start.getTime() + Math.random() * (end.getTime() - start.getTime()));
   return date.toISOString().split('T')[0];
+}
+
+// Função para gerar data aleatória em um mês específico de 2025
+function randomDateInMonth(year, month) {
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const day = Math.floor(Math.random() * daysInMonth) + 1;
+  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 // Função para gerar data de nascimento (18-80 anos)
@@ -74,14 +81,15 @@ function randomBirthDate() {
   return `${year}-${month}-${day}`;
 }
 
-// Gerar pacientes (60 pacientes)
+// Gerar pacientes (80 pacientes para ter mais dados)
 const patients = [];
-for (let i = 1; i <= 60; i++) {
+for (let i = 1; i <= 80; i++) {
   const firstName = firstNames[Math.floor(Math.random() * firstNames.length)];
   const lastName = lastNames[Math.floor(Math.random() * lastNames.length)];
   const name = `${firstName} ${lastName}`;
   const birthDate = randomBirthDate();
-  const createdAt = randomDate(new Date(2022, 0, 1), new Date(2024, 11, 1));
+  // Pacientes criados ao longo de 2024 e início de 2025
+  const createdAt = randomDate(new Date(2024, 0, 1), new Date(2025, 2, 31));
   
   patients.push({
     id: String(i),
@@ -93,7 +101,7 @@ for (let i = 1; i <= 60; i++) {
     address: `Rua ${firstName}, ${Math.floor(Math.random() * 9999) + 1} - São Paulo, SP`,
     emergencyContact: Math.random() > 0.3 ? generatePhone() : undefined,
     createdAt,
-    lastAppointment: Math.random() > 0.4 ? randomDate(new Date(2024, 0, 1)) : undefined,
+    lastAppointment: Math.random() > 0.4 ? randomDate(new Date(2025, 0, 1), new Date(2025, 11, 31)) : undefined,
     status: Math.random() > 0.2 ? 'active' : 'inactive',
     consentAccepted: Math.random() > 0.3,
     consentVersion: Math.random() > 0.5 ? '1.2' : '1.1',
@@ -101,31 +109,44 @@ for (let i = 1; i <= 60; i++) {
   });
 }
 
-// Gerar consultas (150 consultas)
+// Gerar consultas distribuídas ao longo de todo o ano de 2025
+// ~600 consultas (50 por mês em média)
 const appointments = [];
-for (let i = 1; i <= 150; i++) {
-  const patient = patients[Math.floor(Math.random() * patients.length)];
-  const date = randomDate(new Date(2024, 0, 1));
-  const hours = ['08:00', '09:00', '10:00', '11:00', '14:00', '15:00', '16:00', '17:00'];
-  const time = hours[Math.floor(Math.random() * hours.length)];
+let appointmentId = 1;
+
+// Gerar consultas para cada mês de 2025
+for (let month = 0; month < 12; month++) {
+  // Entre 40-60 consultas por mês
+  const appointmentsPerMonth = 45 + Math.floor(Math.random() * 20);
   
-  appointments.push({
-    id: String(i),
-    patientId: patient.id,
-    patientName: patient.name,
-    date,
-    time,
-    duration: [50, 60, 90][Math.floor(Math.random() * 3)],
-    status: statuses[Math.floor(Math.random() * statuses.length)],
-    type: Math.random() > 0.5 ? 'presencial' : 'teleconsulta',
-    meetingLink: Math.random() > 0.6 ? `https://meet.google.com/${Math.random().toString(36).substring(7)}` : undefined,
-    paymentStatus: paymentStatuses[Math.floor(Math.random() * paymentStatuses.length)],
-    value: [150, 200, 250, 300][Math.floor(Math.random() * 4)],
-    notes: Math.random() > 0.7 ? 'Observações adicionais sobre a consulta.' : undefined,
-  });
+  for (let i = 0; i < appointmentsPerMonth; i++) {
+    const patient = patients[Math.floor(Math.random() * patients.length)];
+    const date = randomDateInMonth(2025, month);
+    const hours = ['08:00', '09:00', '10:00', '11:00', '14:00', '15:00', '16:00', '17:00'];
+    const time = hours[Math.floor(Math.random() * hours.length)];
+    const isTeleconsulta = Math.random() > 0.5;
+    
+    appointments.push({
+      id: String(appointmentId++),
+      patientId: patient.id,
+      patientName: patient.name,
+      date,
+      time,
+      duration: [50, 60, 90][Math.floor(Math.random() * 3)],
+      status: statuses[Math.floor(Math.random() * statuses.length)],
+      type: isTeleconsulta ? 'teleconsulta' : 'presencial',
+      meetingLink: isTeleconsulta && Math.random() > 0.3 
+        ? `https://meet.google.com/${Math.random().toString(36).substring(7)}` 
+        : undefined,
+      paymentStatus: paymentStatuses[Math.floor(Math.random() * paymentStatuses.length)],
+      value: [150, 200, 250, 300][Math.floor(Math.random() * 4)],
+      notes: Math.random() > 0.7 ? 'Observações adicionais sobre a consulta.' : undefined,
+    });
+  }
 }
 
-// Gerar registros médicos (250 registros)
+// Gerar registros médicos distribuídos ao longo de 2025
+// ~800 registros (relacionados às consultas)
 const medicalRecords = [];
 const recordContents = [
   'Paciente relatou melhora significativa nos sintomas após início da medicação.',
@@ -145,47 +166,64 @@ const recordContents = [
   'Avaliação de progresso: paciente demonstra melhora consistente.',
 ];
 
-for (let i = 1; i <= 250; i++) {
-  const patient = patients[Math.floor(Math.random() * patients.length)];
-  const date = randomDate(new Date(2023, 0, 1));
-  const category = categories[Math.floor(Math.random() * categories.length)];
-  const content = recordContents[Math.floor(Math.random() * recordContents.length)];
+let recordId = 1;
+// Gerar registros para cada mês de 2025
+for (let month = 0; month < 12; month++) {
+  // ~60-70 registros por mês
+  const recordsPerMonth = 60 + Math.floor(Math.random() * 10);
   
-  medicalRecords.push({
-    id: String(i),
-    patientId: patient.id,
-    date,
-    category,
-    content: `${content} Próxima sessão: continuar trabalho com técnicas específicas.`,
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-    attachments: Math.random() > 0.8 ? [{
-      id: String(i),
-      name: `documento_${i}.pdf`,
-      type: 'pdf',
-      url: '#',
-      uploadedAt: `${date}T${Math.floor(Math.random() * 12) + 8}:00:00`,
-    }] : undefined,
-  });
+  for (let i = 0; i < recordsPerMonth; i++) {
+    const patient = patients[Math.floor(Math.random() * patients.length)];
+    const date = randomDateInMonth(2025, month);
+    const category = categories[Math.floor(Math.random() * categories.length)];
+    const content = recordContents[Math.floor(Math.random() * recordContents.length)];
+    
+    medicalRecords.push({
+      id: String(recordId++),
+      patientId: patient.id,
+      date,
+      category,
+      content: `${content} Próxima sessão: continuar trabalho com técnicas específicas.`,
+      createdBy: 'Dra. Ana Carolina Silva',
+      version: 1,
+      attachments: Math.random() > 0.8 ? [{
+        id: String(recordId),
+        name: `documento_${recordId}.pdf`,
+        type: 'pdf',
+        url: '#',
+        uploadedAt: `${date}T${Math.floor(Math.random() * 12) + 8}:00:00`,
+      }] : undefined,
+    });
+  }
 }
 
-// Gerar pagamentos (120 pagamentos)
+// Gerar pagamentos distribuídos ao longo de 2025
+// ~500 pagamentos (relacionados às consultas)
 const payments = [];
-for (let i = 1; i <= 120; i++) {
-  const appointment = appointments[Math.floor(Math.random() * appointments.length)];
-  const patient = patients.find(p => p.id === appointment.patientId);
+let paymentId = 1;
+
+// Gerar pagamentos para cada mês de 2025
+for (let month = 0; month < 12; month++) {
+  // ~35-45 pagamentos por mês
+  const paymentsPerMonth = 35 + Math.floor(Math.random() * 10);
   
-  payments.push({
-    id: String(i),
-    patientId: patient.id,
-    patientName: patient.name,
-    appointmentId: Math.random() > 0.3 ? appointment.id : undefined,
-    amount: appointment.value,
-    method: paymentMethods[Math.floor(Math.random() * paymentMethods.length)],
-    status: paymentStatuses[Math.floor(Math.random() * paymentStatuses.length)],
-    date: randomDate(new Date(2024, 0, 1)),
-    receiptGenerated: Math.random() > 0.4,
-  });
+  for (let i = 0; i < paymentsPerMonth; i++) {
+    const appointment = appointments[Math.floor(Math.random() * appointments.length)];
+    const patient = patients.find(p => p.id === appointment.patientId);
+    const date = randomDateInMonth(2025, month);
+    
+    payments.push({
+      id: String(paymentId++),
+      patientId: patient.id,
+      patientName: patient.name,
+      appointmentId: Math.random() > 0.3 ? appointment.id : undefined,
+      amount: appointment.value,
+      method: paymentMethods[Math.floor(Math.random() * paymentMethods.length)],
+      status: paymentStatuses[Math.floor(Math.random() * paymentStatuses.length)],
+      date,
+      receiptGenerated: Math.random() > 0.4,
+    });
+  }
 }
 
 // Gerar templates de mensagem (15 templates)
@@ -237,7 +275,8 @@ for (let i = 6; i <= 15; i++) {
   });
 }
 
-// Gerar notificações (80 notificações)
+// Gerar notificações distribuídas ao longo de 2025
+// ~400 notificações
 const notifications = [];
 const notificationTitles = [
   'Nova Consulta Agendada',
@@ -249,19 +288,68 @@ const notificationTitles = [
   'Confirmação de Agendamento',
 ];
 
-for (let i = 1; i <= 80; i++) {
-  const patient = patients[Math.floor(Math.random() * patients.length)];
-  const title = notificationTitles[Math.floor(Math.random() * notificationTitles.length)];
+let notificationId = 1;
+// Gerar notificações para cada mês de 2025
+for (let month = 0; month < 12; month++) {
+  // ~30-35 notificações por mês
+  const notificationsPerMonth = 30 + Math.floor(Math.random() * 5);
   
-  notifications.push({
-    id: String(i),
-    type: ['appointment', 'cancellation', 'payment', 'system'][Math.floor(Math.random() * 4)],
-    title,
-    message: `${patient.name}: ${title.toLowerCase()}`,
-    read: Math.random() > 0.5,
-    createdAt: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000).toISOString(),
-  });
+  for (let i = 0; i < notificationsPerMonth; i++) {
+    const patient = patients[Math.floor(Math.random() * patients.length)];
+    const title = notificationTitles[Math.floor(Math.random() * notificationTitles.length)];
+    const date = randomDateInMonth(2025, month);
+    const hour = Math.floor(Math.random() * 12) + 8;
+    const minute = Math.floor(Math.random() * 60);
+    
+    notifications.push({
+      id: String(notificationId++),
+      type: ['appointment', 'cancellation', 'payment', 'system'][Math.floor(Math.random() * 4)],
+      title,
+      message: `${patient.name}: ${title.toLowerCase()}`,
+      read: Math.random() > 0.5,
+      createdAt: `${date}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00`,
+    });
+  }
 }
+
+// Configurações de Teleconsulta
+const teleconsultationConfig = [{
+  id: '1',
+  defaultPlatform: 'google-meet',
+  autoGenerateLink: true,
+  sendLinkByEmail: true,
+  reminder15MinBefore: true,
+  reminder1HourBefore: false,
+  reminder24HoursBefore: true,
+}];
+
+// Configurações de Agenda
+const scheduleConfig = [
+  { dayOfWeek: 0, startTime: '08:00', endTime: '18:00', enabled: false },
+  { dayOfWeek: 1, startTime: '08:00', endTime: '18:00', enabled: true },
+  { dayOfWeek: 2, startTime: '08:00', endTime: '18:00', enabled: true },
+  { dayOfWeek: 3, startTime: '08:00', endTime: '18:00', enabled: true },
+  { dayOfWeek: 4, startTime: '08:00', endTime: '18:00', enabled: true },
+  { dayOfWeek: 5, startTime: '08:00', endTime: '14:00', enabled: true },
+  { dayOfWeek: 6, startTime: '08:00', endTime: '18:00', enabled: false },
+];
+
+// Configurações Gerais
+const settings = [{
+  id: '1',
+  // Políticas de Agendamento
+  cancellationMinHours: 24,
+  cancellationLateFee: 50, // percentual
+  noShowFee: 100, // percentual
+  noShowWarningAfter: 2, // número de faltas
+  policyMessage: 'Cancelamentos devem ser feitos com no mínimo 24h de antecedência. Faltas sem aviso prévio estão sujeitas a cobrança integral.',
+  // Notificações
+  notifyNewAppointments: true,
+  notifyCancellations: true,
+  notifyPayments: true,
+  notifyDailySummary: false,
+  notifyByEmail: true,
+}];
 
 // Criar objeto final
 const db = {
@@ -282,6 +370,9 @@ const db = {
     sessionValue: 200,
     sessionDuration: 50,
   }],
+  teleconsultationConfig,
+  scheduleConfig,
+  settings,
 };
 
 // Salvar arquivo
@@ -291,8 +382,11 @@ fs.writeFileSync(outputPath, JSON.stringify(db, null, 2), 'utf8');
 console.log('✅ Arquivo db.json criado com sucesso!');
 console.log(`📊 Estatísticas:`);
 console.log(`   - ${patients.length} pacientes`);
-console.log(`   - ${appointments.length} consultas`);
-console.log(`   - ${medicalRecords.length} registros médicos`);
-console.log(`   - ${payments.length} pagamentos`);
+console.log(`   - ${appointments.length} consultas (distribuídas ao longo de 2025)`);
+console.log(`   - ${medicalRecords.length} registros médicos (distribuídos ao longo de 2025)`);
+console.log(`   - ${payments.length} pagamentos (distribuídos ao longo de 2025)`);
 console.log(`   - ${messageTemplates.length} templates de mensagem`);
-console.log(`   - ${notifications.length} notificações`);
+console.log(`   - ${notifications.length} notificações (distribuídas ao longo de 2025)`);
+console.log(`   - 1 configuração de teleconsulta`);
+console.log(`   - 7 configurações de agenda`);
+console.log(`   - 1 configuração geral`);

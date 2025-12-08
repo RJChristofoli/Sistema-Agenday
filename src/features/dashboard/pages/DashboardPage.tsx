@@ -1,23 +1,58 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Calendar, Users, DollarSign, UserCheck, AlertCircle, Video } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { StatCard } from '@/components/ui/stat-card'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
-import { mockAppointments, mockProfessional, mockNotifications } from '@/data/mockData'
+import { useDashboard } from '../hooks/useDashboard'
+import { dashboardService } from '../services/dashboardService'
 
 export function DashboardPage() {
-  const todayAppointments = mockAppointments.filter((a) => a.date === '2024-12-07')
-  const pendingPayments = mockAppointments.filter((a) => a.paymentStatus === 'pending').length
-  const noShows = mockAppointments.filter((a) => a.status === 'no-show').length
-  const unreadNotifications = mockNotifications.filter((n) => !n.read)
+  const { professional, todayAppointments, pendingPayments, noShows, unreadNotifications, loading } =
+    useDashboard()
+  const [stats, setStats] = useState({
+    todayAppointments: 0,
+    activePatients: 0,
+    monthlyRevenue: 0,
+    attendanceRate: 0,
+  })
+
+  useEffect(() => {
+    async function loadStats() {
+      try {
+        const dashboardStats = await dashboardService.getStats()
+        setStats(dashboardStats)
+      } catch (error) {
+        console.error('Error loading dashboard stats:', error)
+      }
+    }
+    loadStats()
+  }, [])
+
+  const today = new Date()
+  const formattedDate = today.toLocaleDateString('pt-BR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+
+  if (loading) {
+    return (
+      <div className="p-6 lg:p-8">
+        <div className="text-center py-12">
+          <p className="text-muted-foreground">Carregando...</p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="p-6 lg:p-8">
       <PageHeader
-        title={`Olá, ${mockProfessional.name.split(' ')[0]}!`}
+        title={`Olá, ${professional?.name.split(' ')[0] || 'Usuário'}!`}
         subtitle="Aqui está o resumo do seu dia"
         action={
           <Link href="/agenda">
@@ -33,26 +68,26 @@ export function DashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         <StatCard
           title="Consultas Hoje"
-          value={todayAppointments.length}
+          value={stats.todayAppointments}
           icon={Calendar}
           variant="primary"
         />
         <StatCard
           title="Pacientes Ativos"
-          value="32"
+          value={stats.activePatients}
           icon={Users}
           trend={{ value: 12, label: 'vs mês passado' }}
         />
         <StatCard
           title="Receita do Mês"
-          value="R$ 4.800"
+          value={`R$ ${stats.monthlyRevenue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
           icon={DollarSign}
           variant="success"
           trend={{ value: 8, label: 'vs mês passado' }}
         />
         <StatCard
           title="Taxa de Presença"
-          value="94%"
+          value={`${stats.attendanceRate}%`}
           icon={UserCheck}
           trend={{ value: -2, label: 'vs mês passado' }}
         />
@@ -63,7 +98,7 @@ export function DashboardPage() {
         <div className="lg:col-span-2 bg-card rounded-xl border border-border p-6 animate-slide-up">
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-lg font-semibold text-foreground">Agenda de Hoje</h2>
-            <span className="text-sm text-muted-foreground">7 de Dezembro, 2024</span>
+            <span className="text-sm text-muted-foreground">{formattedDate}</span>
           </div>
 
           <div className="space-y-3">

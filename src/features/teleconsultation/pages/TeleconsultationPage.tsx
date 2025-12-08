@@ -1,25 +1,67 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Video, ExternalLink, Copy, Clock, Calendar, Settings, Plus, Check } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
-import { mockAppointments } from '@/data/mockData'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { teleconsultationService } from '../services/teleconsultationService'
+import type { Appointment } from '@/types'
 
 export function TeleconsultationPage() {
   const [isConfigOpen, setIsConfigOpen] = useState(false)
   const [copiedLink, setCopiedLink] = useState<string | null>(null)
+  const [todayTeleconsultas, setTodayTeleconsultas] = useState<Appointment[]>([])
+  const [upcomingTeleconsultas, setUpcomingTeleconsultas] = useState<Appointment[]>([])
+  const [completedTeleconsultas, setCompletedTeleconsultas] = useState<Appointment[]>([])
+  const [monthlyStats, setMonthlyStats] = useState({ total: 0, completed: 0, thisMonth: 0 })
+  const [config, setConfig] = useState({
+    defaultPlatform: 'google-meet' as 'google-meet' | 'zoom' | 'teams',
+    autoGenerateLink: true,
+    sendLinkByEmail: true,
+    reminder15MinBefore: true,
+  })
+  const [loading, setLoading] = useState(true)
 
-  const teleconsultas = mockAppointments.filter((a) => a.type === 'teleconsulta')
-  const todayTeleconsultas = teleconsultas.filter((a) => a.date === '2024-12-07')
-  const upcomingTeleconsultas = teleconsultas.filter((a) => a.date > '2024-12-07')
+  useEffect(() => {
+    async function loadData() {
+      try {
+        setLoading(true)
+        const [today, upcoming, completed, stats, configData] = await Promise.all([
+          teleconsultationService.getTodayTeleconsultations(),
+          teleconsultationService.getUpcomingTeleconsultations(),
+          teleconsultationService.getCompletedTeleconsultations(),
+          teleconsultationService.getMonthlyStats(),
+          teleconsultationService.getConfig(),
+        ])
+
+        setTodayTeleconsultas(today)
+        setUpcomingTeleconsultas(upcoming)
+        setCompletedTeleconsultas(completed)
+        setMonthlyStats(stats)
+        if (configData) {
+          setConfig({
+            defaultPlatform: configData.defaultPlatform,
+            autoGenerateLink: configData.autoGenerateLink,
+            sendLinkByEmail: configData.sendLinkByEmail,
+            reminder15MinBefore: configData.reminder15MinBefore,
+          })
+        }
+      } catch (error) {
+        console.error('Error loading teleconsultation data:', error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    loadData()
+  }, [])
 
   const copyToClipboard = (link: string, id: string) => {
     navigator.clipboard.writeText(link)
@@ -28,8 +70,29 @@ export function TeleconsultationPage() {
     setTimeout(() => setCopiedLink(null), 2000)
   }
 
-  const generateNewLink = () => {
-    toast.success('Novo link de teleconsulta gerado!')
+  const handleSaveConfig = async () => {
+    try {
+      await teleconsultationService.updateConfig(config)
+      toast.success('Configurações salvas com sucesso!')
+      setIsConfigOpen(false)
+    } catch (error) {
+      toast.error('Erro ao salvar configurações')
+      console.error(error)
+    }
+  }
+
+  const generateNewLink = async () => {
+    toast.success('Funcionalidade de gerar link será implementada em breve!')
+  }
+
+  if (loading) {
+    return (
+      <div className="p-6 lg:p-8">
+        <div className="text-center py-12">
+          <p className="text-muted-foreground">Carregando...</p>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -53,7 +116,12 @@ export function TeleconsultationPage() {
                 <div className="space-y-6 py-4">
                   <div className="space-y-2">
                     <Label>Plataforma padrão</Label>
-                    <Select defaultValue="google-meet">
+                    <Select
+                      value={config.defaultPlatform}
+                      onValueChange={(value) =>
+                        setConfig({ ...config, defaultPlatform: value as 'google-meet' | 'zoom' | 'teams' })
+                      }
+                    >
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
@@ -70,7 +138,10 @@ export function TeleconsultationPage() {
                       <Label>Gerar link automaticamente</Label>
                       <p className="text-sm text-muted-foreground">Criar link ao agendar teleconsulta</p>
                     </div>
-                    <Switch defaultChecked />
+                    <Switch
+                      checked={config.autoGenerateLink}
+                      onCheckedChange={(checked) => setConfig({ ...config, autoGenerateLink: checked })}
+                    />
                   </div>
 
                   <div className="flex items-center justify-between">
@@ -78,7 +149,10 @@ export function TeleconsultationPage() {
                       <Label>Enviar link por e-mail</Label>
                       <p className="text-sm text-muted-foreground">Notificar paciente com o link</p>
                     </div>
-                    <Switch defaultChecked />
+                    <Switch
+                      checked={config.sendLinkByEmail}
+                      onCheckedChange={(checked) => setConfig({ ...config, sendLinkByEmail: checked })}
+                    />
                   </div>
 
                   <div className="flex items-center justify-between">
@@ -86,10 +160,13 @@ export function TeleconsultationPage() {
                       <Label>Lembrete 15 min antes</Label>
                       <p className="text-sm text-muted-foreground">Enviar lembrete antes da sessão</p>
                     </div>
-                    <Switch defaultChecked />
+                    <Switch
+                      checked={config.reminder15MinBefore}
+                      onCheckedChange={(checked) => setConfig({ ...config, reminder15MinBefore: checked })}
+                    />
                   </div>
 
-                  <Button className="w-full btn-gradient" onClick={() => setIsConfigOpen(false)}>
+                  <Button className="w-full btn-gradient" onClick={handleSaveConfig}>
                     Salvar Configurações
                   </Button>
                 </div>
@@ -134,7 +211,7 @@ export function TeleconsultationPage() {
               <Check className="h-5 w-5 text-success" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-foreground">12</p>
+              <p className="text-2xl font-bold text-foreground">{monthlyStats.thisMonth}</p>
               <p className="text-sm text-muted-foreground">Realizadas no mês</p>
             </div>
           </div>
@@ -254,30 +331,29 @@ export function TeleconsultationPage() {
         <TabsContent value="history" className="animate-fade-in">
           <div className="bg-card rounded-xl border border-border p-6">
             <div className="space-y-4">
-              <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
-                    <Video className="h-5 w-5 text-muted-foreground" />
+              {completedTeleconsultas.length > 0 ? (
+                completedTeleconsultas.slice(0, 10).map((apt) => (
+                  <div key={apt.id} className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
+                    <div className="flex items-center gap-4">
+                      <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
+                        <Video className="h-5 w-5 text-muted-foreground" />
+                      </div>
+                      <div>
+                        <p className="font-medium text-foreground">{apt.patientName}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {new Date(apt.date).toLocaleDateString('pt-BR')} às {apt.time} • {apt.duration} min
+                        </p>
+                      </div>
+                    </div>
+                    <StatusBadge status="completed" />
                   </div>
-                  <div>
-                    <p className="font-medium text-foreground">Maria Santos</p>
-                    <p className="text-sm text-muted-foreground">05/12/2024 às 14:00 • 50 min</p>
-                  </div>
+                ))
+              ) : (
+                <div className="text-center py-8 text-muted-foreground">
+                  <Video className="h-12 w-12 mx-auto mb-3 opacity-50" />
+                  <p>Nenhuma teleconsulta realizada ainda</p>
                 </div>
-                <StatusBadge status="completed" />
-              </div>
-              <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
-                    <Video className="h-5 w-5 text-muted-foreground" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-foreground">João Pedro Oliveira</p>
-                    <p className="text-sm text-muted-foreground">03/12/2024 às 10:00 • 50 min</p>
-                  </div>
-                </div>
-                <StatusBadge status="completed" />
-              </div>
+              )}
             </div>
           </div>
         </TabsContent>
