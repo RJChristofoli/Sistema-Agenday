@@ -10,6 +10,8 @@ import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
+import { useAuth } from '@/contexts/AuthContext'
+import { useState as useStateLoading } from 'react'
 
 const estados = [
   'AC',
@@ -53,9 +55,11 @@ export function RegisterPage() {
     confirmPassword: '',
     acceptTerms: false,
   })
+  const [loading, setLoading] = useStateLoading(false)
+  const { register } = useAuth()
   const router = useRouter()
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (formData.password !== formData.confirmPassword) {
       toast.error('As senhas não coincidem')
@@ -65,8 +69,27 @@ export function RegisterPage() {
       toast.error('Você precisa aceitar os termos de uso')
       return
     }
-    toast.success('Cadastro realizado com sucesso!')
-    router.push('/dashboard')
+    if (formData.password.length < 6) {
+      toast.error('A senha deve ter pelo menos 6 caracteres')
+      return
+    }
+    try {
+      setLoading(true)
+      await register({
+        name: formData.name,
+        email: formData.email,
+        phone: formData.phone,
+        crp: formData.crp,
+        uf: formData.uf,
+        password: formData.password,
+        role: 'psicologo', // Registro sempre cria psicólogo
+      })
+      toast.success('Cadastro realizado com sucesso!')
+    } catch (error: any) {
+      toast.error(error?.message || 'Erro ao realizar cadastro')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -239,8 +262,8 @@ export function RegisterPage() {
               </Label>
             </div>
 
-            <Button type="submit" className="w-full btn-gradient">
-              Criar conta
+            <Button type="submit" className="w-full btn-gradient" disabled={loading}>
+              {loading ? 'Criando conta...' : 'Criar conta'}
             </Button>
           </form>
 

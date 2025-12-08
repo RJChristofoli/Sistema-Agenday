@@ -2,6 +2,36 @@
 const fs = require('fs');
 const path = require('path');
 
+// Criar usuários primeiro
+const users = [
+  {
+    id: '1',
+    email: 'psicologo@email.com',
+    password: 'senha123',
+    name: 'Dr. Psicólogo',
+    role: 'psicologo',
+    phone: '(11) 99999-0001',
+    crp: '06/123456',
+    uf: 'SP',
+    createdAt: '2024-01-01T00:00:00.000Z',
+    updatedAt: '2024-01-01T00:00:00.000Z',
+  },
+  {
+    id: '2',
+    email: 'paciente@email.com',
+    password: 'senha123',
+    name: 'Paciente Teste',
+    role: 'paciente',
+    phone: '(11) 99999-0002',
+    createdAt: '2024-01-01T00:00:00.000Z',
+    updatedAt: '2024-01-01T00:00:00.000Z',
+  },
+];
+
+const psicologoUserId = '1';
+const pacienteUserId = '2';
+const pacienteName = 'Paciente Teste';
+
 // Arrays de dados para gerar variações
 const firstNames = [
   'Maria', 'João', 'Ana', 'Pedro', 'Carla', 'Roberto', 'Fernanda', 'Lucas', 'Juliana', 'Ricardo',
@@ -107,6 +137,7 @@ for (let i = 1; i <= 80; i++) {
     consentAccepted: Math.random() > 0.3,
     consentVersion: Math.random() > 0.5 ? '1.2' : '1.1',
     consentDate: Math.random() > 0.5 ? createdAt : undefined,
+    userId: psicologoUserId, // Todos os pacientes pertencem ao psicólogo
   });
 }
 
@@ -149,10 +180,16 @@ for (let month = 0; month < 12; month++) {
     const isTeleconsulta = Math.random() > 0.5;
     const appointmentStatus = generateAppointmentStatus(date);
     
+    // 10% das consultas são do paciente, 90% são do psicólogo
+    const isPacienteAppointment = Math.random() < 0.1;
+    const appointmentUserId = isPacienteAppointment ? pacienteUserId : psicologoUserId;
+    const appointmentPatientName = isPacienteAppointment ? pacienteName : patient.name;
+    const appointmentPatientId = isPacienteAppointment ? pacienteUserId : patient.id;
+    
     appointments.push({
       id: String(appointmentId++),
-      patientId: patient.id,
-      patientName: patient.name,
+      patientId: appointmentPatientId,
+      patientName: appointmentPatientName,
       date,
       time,
       duration: [50, 60, 90][Math.floor(Math.random() * 3)],
@@ -164,6 +201,7 @@ for (let month = 0; month < 12; month++) {
       paymentStatus: paymentStatuses[Math.floor(Math.random() * paymentStatuses.length)],
       value: [150, 200, 250, 300][Math.floor(Math.random() * 4)],
       notes: Math.random() > 0.7 ? 'Observações adicionais sobre a consulta.' : undefined,
+      userId: appointmentUserId, // Associar ao usuário correto
     });
   }
 }
@@ -209,6 +247,7 @@ for (let month = 0; month < 12; month++) {
       content: `${content} Próxima sessão: continuar trabalho com técnicas específicas.`,
       createdBy: 'Dra. Ana Carolina Silva',
       version: 1,
+      userId: psicologoUserId, // Todos os prontuários pertencem ao psicólogo
       attachments: Math.random() > 0.8 ? [{
         id: String(recordId),
         name: `documento_${recordId}.pdf`,
@@ -241,20 +280,27 @@ for (let month = 0; month < 12; month++) {
   
   for (let i = 0; i < paymentsPerMonth; i++) {
     const appointment = appointments[Math.floor(Math.random() * appointments.length)];
-    const patient = patients.find(p => p.id === appointment.patientId);
+    const patient = patients.find(p => p.id === appointment.patientId) || { id: appointment.patientId, name: appointment.patientName };
     const date = randomDateInMonth(2025, month);
     const paymentStatus = generatePaymentStatus();
     
+    // 10% dos pagamentos são do paciente, 90% são do psicólogo
+    const isPacientePayment = Math.random() < 0.1;
+    const paymentUserId = isPacientePayment ? pacienteUserId : psicologoUserId;
+    const paymentPatientName = isPacientePayment ? pacienteName : patient.name;
+    const paymentPatientId = isPacientePayment ? pacienteUserId : patient.id;
+    
     payments.push({
       id: String(paymentId++),
-      patientId: patient.id,
-      patientName: patient.name,
+      patientId: paymentPatientId,
+      patientName: paymentPatientName,
       appointmentId: Math.random() > 0.3 ? appointment.id : undefined,
       amount: appointment.value,
       method: paymentMethods[Math.floor(Math.random() * paymentMethods.length)],
       status: paymentStatus, // Usar status correto: 'pending' | 'completed' | 'cancelled'
       date,
       receiptGenerated: paymentStatus === 'completed' ? Math.random() > 0.2 : false, // Completados têm mais chance de ter recibo
+      userId: paymentUserId, // Associar ao usuário correto
     });
   }
 }
@@ -386,6 +432,7 @@ const settings = [{
 
 // Criar objeto final
 const db = {
+  users, // Adicionar usuários
   patients,
   appointments,
   medicalRecords,
@@ -406,6 +453,7 @@ const db = {
   teleconsultationConfig,
   scheduleConfig,
   settings,
+  passwordResetTokens: [], // Adicionar array vazio para tokens de reset
 };
 
 // Salvar arquivo
@@ -422,7 +470,8 @@ fs.writeFileSync(outputPath, JSON.stringify(db, null, 2), 'utf8');
 
 console.log('✅ Arquivo db.json criado com sucesso!');
 console.log(`📊 Estatísticas:`);
-console.log(`   - ${patients.length} pacientes`);
+console.log(`   - ${users.length} usuários (psicologo@email.com e paciente@email.com)`);
+console.log(`   - ${patients.length} pacientes (associados ao psicólogo)`);
 console.log(`   - ${appointments.length} consultas (distribuídas ao longo de 2025)`);
 console.log(`   - ${medicalRecords.length} registros médicos (distribuídos ao longo de 2025)`);
 console.log(`   - ${payments.length} pagamentos (distribuídos ao longo de 2025)`);
@@ -431,3 +480,6 @@ console.log(`   - ${notifications.length} notificações (distribuídas ao longo
 console.log(`   - 1 configuração de teleconsulta`);
 console.log(`   - 7 configurações de agenda`);
 console.log(`   - 1 configuração geral`);
+console.log(`\n🔐 Credenciais:`);
+console.log(`   Psicólogo: psicologo@email.com / senha123`);
+console.log(`   Paciente: paciente@email.com / senha123`);

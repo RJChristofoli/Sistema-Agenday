@@ -26,12 +26,61 @@ export interface PaymentStats {
   monthly: Array<{ month: string; amount: number; count: number }>
 }
 
+// Helper para obter userId atual
+function getCurrentUserId(): string | null {
+  if (typeof window === 'undefined') return null
+  return localStorage.getItem('userId')
+}
+
+// Helper para obter role atual
+function getCurrentUserRole(): 'psicologo' | 'paciente' | null {
+  if (typeof window === 'undefined') return null
+  const userStr = localStorage.getItem('user')
+  if (!userStr) return null
+  try {
+    const user = JSON.parse(userStr)
+    return user.role
+  } catch {
+    return null
+  }
+}
+
+// Helper para obter nome/email do usuário atual
+function getCurrentUserName(): string | null {
+  if (typeof window === 'undefined') return null
+  const userStr = localStorage.getItem('user')
+  if (!userStr) return null
+  try {
+    const user = JSON.parse(userStr)
+    return user.name || user.email
+  } catch {
+    return null
+  }
+}
+
 class FinancialService {
   private readonly endpoint = '/payments'
 
   async list(): Promise<Payment[]> {
     try {
-      return await jsonServerClient.get<Payment[]>(this.endpoint)
+      const allPayments = await jsonServerClient.get<Payment[]>(this.endpoint)
+      const role = getCurrentUserRole()
+      const userId = getCurrentUserId()
+      const userName = getCurrentUserName()
+      
+      if (role === 'psicologo' && userId) {
+        // Psicologo vê todos os pagamentos associados a ele
+        return allPayments.filter((p) => !p.userId || p.userId === userId)
+      } else if (role === 'paciente' && userName) {
+        // Paciente vê apenas seus próprios pagamentos (por nome ou email)
+        return allPayments.filter((p) => {
+          const patientNameLower = p.patientName?.toLowerCase()
+          const userNameLower = userName.toLowerCase()
+          return patientNameLower === userNameLower
+        })
+      }
+      
+      return []
     } catch (error) {
       console.error('Error fetching payments:', error)
       return []
@@ -43,9 +92,11 @@ class FinancialService {
   }
 
   async create(data: CreatePaymentData): Promise<Payment> {
+    const userId = getCurrentUserId()
     const paymentData = {
       ...data,
       receiptGenerated: data.receiptGenerated || false,
+      userId: userId || undefined, // Associar ao usuário logado
     }
     return jsonServerClient.post<Payment>(this.endpoint, paymentData)
   }

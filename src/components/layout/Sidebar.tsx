@@ -18,26 +18,44 @@ import {
   Menu,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import { mockNotifications } from '@/data/mockData'
 import { useSidebarContext } from '@/contexts/SidebarContext'
+import { useAuth } from '@/contexts/AuthContext'
 
-const navItems = [
-  { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { path: '/agenda', icon: Calendar, label: 'Agenda' },
-  { path: '/pacientes', icon: Users, label: 'Pacientes' },
-  { path: '/prontuario', icon: FileText, label: 'Prontuário' },
-  { path: '/financeiro', icon: DollarSign, label: 'Financeiro' },
-  { path: '/teleconsulta', icon: Video, label: 'Teleconsulta' },
-  { path: '/comunicacoes', icon: MessageSquare, label: 'Comunicações' },
-  { path: '/relatorios', icon: BarChart3, label: 'Relatórios' },
-  { path: '/configuracoes', icon: Settings, label: 'Configurações' },
+const allNavItems = [
+  { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', roles: ['psicologo'] as const },
+  { path: '/agenda', icon: Calendar, label: 'Agenda', roles: ['psicologo'] as const },
+  { path: '/pacientes', icon: Users, label: 'Pacientes', roles: ['psicologo'] as const },
+  { path: '/prontuario', icon: FileText, label: 'Prontuário', roles: ['psicologo'] as const },
+  { path: '/financeiro', icon: DollarSign, label: 'Financeiro', roles: ['psicologo'] as const },
+  { path: '/teleconsulta', icon: Video, label: 'Teleconsulta', roles: ['psicologo'] as const },
+  { path: '/comunicacoes', icon: MessageSquare, label: 'Comunicações', roles: ['psicologo'] as const },
+  { path: '/relatorios', icon: BarChart3, label: 'Relatórios', roles: ['psicologo'] as const },
+  { path: '/configuracoes', icon: Settings, label: 'Configurações', roles: ['psicologo'] as const },
+]
+
+const patientNavItems = [
+  { path: '/portal-paciente/dashboard', icon: LayoutDashboard, label: 'Dashboard', roles: ['paciente'] as const },
+  { path: '/portal-paciente/consultas', icon: Calendar, label: 'Minhas Consultas', roles: ['paciente'] as const },
+  { path: '/portal-paciente/agendar', icon: Calendar, label: 'Agendar Consulta', roles: ['paciente'] as const },
+  { path: '/portal-paciente/recibos', icon: DollarSign, label: 'Recibos', roles: ['paciente'] as const },
+  { path: '/portal-paciente/historico', icon: FileText, label: 'Histórico', roles: ['paciente'] as const },
 ]
 
 export function Sidebar() {
   const { collapsed, setCollapsed } = useSidebarContext()
+  const { user } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
   const pathname = usePathname()
+
+  const navItems = useMemo(() => {
+    if (!user) return []
+    if (user.role === 'paciente') {
+      return patientNavItems
+    }
+    return allNavItems
+  }, [user])
 
   const unreadNotifications = mockNotifications.filter((n) => !n.read).length
 

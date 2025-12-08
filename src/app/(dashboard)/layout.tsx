@@ -2,6 +2,7 @@
 
 import { Sidebar, HeadBar } from '@/components/layout'
 import { SidebarProvider, useSidebarContext } from '@/contexts/SidebarContext'
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 
 function DashboardContent({ children }: { children: React.ReactNode }) {
   const { collapsed } = useSidebarContext()
@@ -27,9 +28,11 @@ export default function DashboardLayout({
   children: React.ReactNode
 }) {
   return (
-    <SidebarProvider>
-      <DashboardContent>{children}</DashboardContent>
-    </SidebarProvider>
+    <ProtectedRoute requiredRole="psicologo">
+      <SidebarProvider>
+        <DashboardContent>{children}</DashboardContent>
+      </SidebarProvider>
+    </ProtectedRoute>
   )
 }
 

@@ -310,15 +310,18 @@ export function CommunicationsPage() {
                   <div className="space-y-2">
                     <Label>Usar modelo</Label>
                     <Select
-                      value={messageForm.templateId}
+                      value={messageForm.templateId || 'none'}
                       onValueChange={(value) => {
-                        setMessageForm({ ...messageForm, templateId: value })
-                        setSelectedTemplate(value)
-                        if (value) {
+                        const templateId = value === 'none' ? '' : value
+                        setMessageForm({ ...messageForm, templateId })
+                        setSelectedTemplate(templateId)
+                        if (value && value !== 'none') {
                           const template = templates.find((t) => t.id === value)
                           if (template) {
-                            setMessageForm({ ...messageForm, templateId: value, message: template.content })
+                            setMessageForm({ ...messageForm, templateId, message: template.content })
                           }
+                        } else {
+                          setMessageForm({ ...messageForm, templateId: '', message: messageForm.message })
                         }
                       }}
                     >
@@ -326,7 +329,7 @@ export function CommunicationsPage() {
                         <SelectValue placeholder="Selecione um modelo (opcional)" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="">Nenhum</SelectItem>
+                        <SelectItem value="none">Nenhum</SelectItem>
                         {templates.map((t) => (
                           <SelectItem key={t.id} value={t.id}>
                             {t.name}

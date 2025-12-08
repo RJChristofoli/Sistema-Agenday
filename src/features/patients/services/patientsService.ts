@@ -34,12 +34,42 @@ export interface PatientStats {
   byMonth: Array<{ month: string; count: number }>
 }
 
+// Helper para obter userId atual
+function getCurrentUserId(): string | null {
+  if (typeof window === 'undefined') return null
+  return localStorage.getItem('userId')
+}
+
+// Helper para obter role atual
+function getCurrentUserRole(): 'psicologo' | 'paciente' | null {
+  if (typeof window === 'undefined') return null
+  const userStr = localStorage.getItem('user')
+  if (!userStr) return null
+  try {
+    const user = JSON.parse(userStr)
+    return user.role
+  } catch {
+    return null
+  }
+}
+
 class PatientsService {
   private readonly endpoint = '/patients'
 
   async list(): Promise<Patient[]> {
     try {
-      return await jsonServerClient.get<Patient[]>(this.endpoint)
+      const allPatients = await jsonServerClient.get<Patient[]>(this.endpoint)
+      const role = getCurrentUserRole()
+      const userId = getCurrentUserId()
+      
+      // Psicologo vê todos os pacientes associados a ele
+      // Paciente não deve ver pacientes (não tem acesso a esta funcionalidade)
+      if (role === 'psicologo' && userId) {
+        return allPatients.filter((p) => !p.userId || p.userId === userId)
+      }
+      
+      // Se não há role ou userId, retornar vazio (não autenticado)
+      return []
     } catch (error) {
       console.error('Error fetching patients:', error)
       return []
@@ -51,11 +81,13 @@ class PatientsService {
   }
 
   async create(data: CreatePatientData): Promise<Patient> {
+    const userId = getCurrentUserId()
     const patientData = {
       ...data,
       status: data.status || 'active',
       consentAccepted: data.consentAccepted || false,
       createdAt: new Date().toISOString().split('T')[0],
+      userId: userId || undefined, // Associar ao usuário logado
     }
     return jsonServerClient.post<Patient>(this.endpoint, patientData)
   }

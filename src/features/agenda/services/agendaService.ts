@@ -32,12 +32,61 @@ export interface AppointmentStats {
   byType: Record<string, number>
 }
 
+// Helper para obter userId atual
+function getCurrentUserId(): string | null {
+  if (typeof window === 'undefined') return null
+  return localStorage.getItem('userId')
+}
+
+// Helper para obter role atual
+function getCurrentUserRole(): 'psicologo' | 'paciente' | null {
+  if (typeof window === 'undefined') return null
+  const userStr = localStorage.getItem('user')
+  if (!userStr) return null
+  try {
+    const user = JSON.parse(userStr)
+    return user.role
+  } catch {
+    return null
+  }
+}
+
+// Helper para obter nome/email do usuário atual
+function getCurrentUserName(): string | null {
+  if (typeof window === 'undefined') return null
+  const userStr = localStorage.getItem('user')
+  if (!userStr) return null
+  try {
+    const user = JSON.parse(userStr)
+    return user.name || user.email
+  } catch {
+    return null
+  }
+}
+
 class AgendaService {
   private readonly endpoint = '/appointments'
 
   async list(): Promise<Appointment[]> {
     try {
-      return await jsonServerClient.get<Appointment[]>(this.endpoint)
+      const allAppointments = await jsonServerClient.get<Appointment[]>(this.endpoint)
+      const role = getCurrentUserRole()
+      const userId = getCurrentUserId()
+      const userName = getCurrentUserName()
+      
+      if (role === 'psicologo' && userId) {
+        // Psicologo vê todas as consultas associadas a ele
+        return allAppointments.filter((apt) => !apt.userId || apt.userId === userId)
+      } else if (role === 'paciente' && userName) {
+        // Paciente vê apenas suas próprias consultas (por nome ou email)
+        return allAppointments.filter((apt) => {
+          const patientNameLower = apt.patientName?.toLowerCase()
+          const userNameLower = userName.toLowerCase()
+          return patientNameLower === userNameLower
+        })
+      }
+      
+      return []
     } catch (error) {
       console.error('Error fetching appointments:', error)
       return []
@@ -49,7 +98,12 @@ class AgendaService {
   }
 
   async create(data: CreateAppointmentData): Promise<Appointment> {
-    return jsonServerClient.post<Appointment>(this.endpoint, data)
+    const userId = getCurrentUserId()
+    const appointmentData = {
+      ...data,
+      userId: userId || undefined, // Associar ao usuário logado
+    }
+    return jsonServerClient.post<Appointment>(this.endpoint, appointmentData)
   }
 
   async update(id: string, data: UpdateAppointmentData): Promise<Appointment> {

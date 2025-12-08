@@ -12,17 +12,16 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { ThemeToggle } from './ThemeToggle'
-import { useAuth } from '@/features/auth/hooks/useAuth'
-import { mockProfessional } from '@/data/mockData'
+import { useAuth } from '@/contexts/AuthContext'
 import Link from 'next/link'
 
 export function HeadBar() {
-  const { logout } = useAuth()
-  const initials = mockProfessional.name
+  const { user, logout } = useAuth()
+  const initials = user?.name
     .split(' ')
     .map((n) => n[0])
     .slice(0, 2)
-    .join('')
+    .join('') || 'U'
 
   return (
     <header className="sticky top-0 z-30 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -47,8 +46,13 @@ export function HeadBar() {
             <DropdownMenuContent className="w-56" align="end" forceMount>
               <DropdownMenuLabel className="font-normal">
                 <div className="flex flex-col space-y-1">
-                  <p className="text-sm font-medium leading-none">{mockProfessional.name}</p>
-                  <p className="text-xs leading-none text-muted-foreground">{mockProfessional.email}</p>
+                  <p className="text-sm font-medium leading-none">{user?.name || 'Usuário'}</p>
+                  <p className="text-xs leading-none text-muted-foreground">{user?.email || ''}</p>
+                  {user?.role && (
+                    <p className="text-xs leading-none text-muted-foreground capitalize">
+                      {user.role === 'psicologo' ? 'Psicólogo' : 'Paciente'}
+                    </p>
+                  )}
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />

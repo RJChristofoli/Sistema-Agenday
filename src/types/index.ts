@@ -22,6 +22,28 @@ export interface PaginatedResponse<T> {
 
 // Tipos de domínio
 
+export interface User {
+  id: string
+  email: string
+  password: string
+  name: string
+  role: 'psicologo' | 'paciente'
+  phone: string
+  crp?: string
+  uf?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface PasswordResetToken {
+  id: string
+  userId: string
+  token: string
+  expiresAt: string
+  used: boolean
+  createdAt: string
+}
+
 export interface Patient {
   id: string
   name: string
@@ -37,6 +59,7 @@ export interface Patient {
   consentAccepted: boolean
   consentVersion?: string
   consentDate?: string
+  userId?: string // ID do psicólogo que gerencia este paciente
 }
 
 export interface Appointment {
@@ -52,6 +75,7 @@ export interface Appointment {
   meetingLink?: string
   paymentStatus: 'pending' | 'paid' | 'partial'
   value: number
+  userId?: string // ID do psicólogo que criou/gerencia esta consulta
 }
 
 export interface MedicalRecord {
@@ -64,6 +88,7 @@ export interface MedicalRecord {
   createdBy: string
   version: number
   previousVersionId?: string
+  userId?: string // ID do psicólogo que criou este registro
 }
 
 export interface Attachment {
@@ -84,6 +109,7 @@ export interface Payment {
   status: 'pending' | 'completed' | 'cancelled'
   date: string
   receiptGenerated: boolean
+  userId?: string // ID do psicólogo que gerencia este pagamento
 }
 
 export interface Professional {

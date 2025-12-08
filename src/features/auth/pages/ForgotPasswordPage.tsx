@@ -6,14 +6,26 @@ import { Calendar, Mail, ArrowLeft, CheckCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { authService } from '../services/authService'
+import { toast } from 'sonner'
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [loading, setLoading] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setSubmitted(true)
+    try {
+      setLoading(true)
+      await authService.forgotPassword(email)
+      setSubmitted(true)
+      toast.success('Se o email existir, você receberá um link de recuperação')
+    } catch (error) {
+      toast.error('Erro ao enviar email de recuperação')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -63,8 +75,8 @@ export function ForgotPasswordPage() {
                   </div>
                 </div>
 
-                <Button type="submit" className="w-full btn-gradient">
-                  Enviar link de recuperação
+                <Button type="submit" className="w-full btn-gradient" disabled={loading}>
+                  {loading ? 'Enviando...' : 'Enviar link de recuperação'}
                 </Button>
               </form>
             </>

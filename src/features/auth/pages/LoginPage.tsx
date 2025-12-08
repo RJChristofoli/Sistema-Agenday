@@ -9,19 +9,29 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { toast } from 'sonner'
+import { useAuth } from '@/contexts/AuthContext'
+import { useState as useStateLoading } from 'react'
 
 export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [rememberMe, setRememberMe] = useState(false)
+  const [loading, setLoading] = useStateLoading(false)
+  const { login } = useAuth()
   const router = useRouter()
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    // Simulated login
-    toast.success('Login realizado com sucesso!')
-    router.push('/dashboard')
+    try {
+      setLoading(true)
+      await login(email, password)
+      toast.success('Login realizado com sucesso!')
+    } catch (error: any) {
+      toast.error(error?.message || 'Erro ao fazer login. Verifique suas credenciais.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -99,8 +109,8 @@ export function LoginPage() {
               </Link>
             </div>
 
-            <Button type="submit" className="w-full btn-gradient">
-              Entrar
+            <Button type="submit" className="w-full btn-gradient" disabled={loading}>
+              {loading ? 'Entrando...' : 'Entrar'}
             </Button>
           </form>
 
