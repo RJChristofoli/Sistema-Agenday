@@ -255,29 +255,33 @@ export function ReportsPage() {
             <div className="bg-card rounded-xl border border-border p-6">
               <h3 className="font-semibold text-foreground mb-6">Receita Mensal</h3>
               {monthlyRevenue.length > 0 ? (
-                <div className="h-64 flex items-end justify-between gap-2">
+                <div className="h-80 flex items-end justify-between gap-3">
                   {monthlyRevenue.map((monthData) => {
                     const monthDate = new Date(monthData.month + '-01')
                     const monthName = monthNames[monthDate.getMonth()]
                     const amount = monthData.amount || 0
-                    const height = maxRevenueValue > 0 ? Math.max((amount / maxRevenueValue) * 100, 5) : 5
+                    const height = maxRevenueValue > 0 ? Math.max((amount / maxRevenueValue) * 100, 10) : 10
 
                     return (
-                      <div key={monthData.month} className="flex-1 flex flex-col items-center gap-2">
-                        <div
-                          className="w-full bg-success rounded-t-lg transition-all hover:bg-success/80 min-h-[20px]"
-                          style={{ height: `${height}%` }}
-                        />
-                        <span className="text-xs text-muted-foreground">{monthName}</span>
-                        <span className="text-xs font-medium text-foreground">
-                          {formatCurrency(amount)}
-                        </span>
+                      <div key={monthData.month} className="flex-1 flex flex-col items-center gap-2 max-w-[80px]">
+                        <div className="w-full flex flex-col items-center gap-1">
+                          <span className="text-xs font-semibold text-foreground mb-1">
+                            {formatCurrency(amount)}
+                          </span>
+                          <div
+                            className="w-full bg-gradient-to-t from-success to-success/70 rounded-t-lg transition-all hover:from-success/90 hover:to-success/60 hover:shadow-lg min-h-[40px] relative group"
+                            style={{ height: `${height}%` }}
+                          >
+                            <div className="absolute inset-0 bg-success/20 rounded-t-lg opacity-0 group-hover:opacity-100 transition-opacity" />
+                          </div>
+                        </div>
+                        <span className="text-sm font-medium text-foreground mt-2">{monthName}</span>
                       </div>
                     )
                   })}
                 </div>
               ) : (
-                <div className="h-64 flex items-center justify-center">
+                <div className="h-80 flex items-center justify-center">
                   <p className="text-muted-foreground">Nenhum dado disponível</p>
                 </div>
               )}

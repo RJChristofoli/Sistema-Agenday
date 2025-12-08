@@ -110,15 +110,25 @@ for (let i = 1; i <= 80; i++) {
   });
 }
 
-// Função para gerar status de consulta com alta taxa de presença
-// 92% completed, 4% scheduled/confirmed, 2% cancelled, 2% no-show
-function generateAppointmentStatus() {
+// Função para gerar status de consulta baseado na data
+// - Hoje: sempre "scheduled"
+// - Futuro: sempre "scheduled"
+// - Passado: apenas "completed" ou "cancelled"
+function generateAppointmentStatus(dateString) {
+  const appointmentDate = new Date(dateString);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  appointmentDate.setHours(0, 0, 0, 0);
+  
+  // Se a consulta é hoje ou no futuro, sempre "scheduled"
+  if (appointmentDate >= today) {
+    return 'scheduled';
+  }
+  
+  // Se a consulta é no passado, apenas "completed" ou "cancelled"
+  // 95% completed, 5% cancelled
   const rand = Math.random();
-  if (rand < 0.92) return 'completed';      // 92% realizadas (alta taxa de presença)
-  if (rand < 0.94) return 'confirmed';      // 2% confirmadas (aguardando)
-  if (rand < 0.96) return 'scheduled';      // 2% agendadas
-  if (rand < 0.98) return 'cancelled';      // 2% canceladas
-  return 'no-show';                          // 2% faltas (raras)
+  return rand < 0.95 ? 'completed' : 'cancelled';
 }
 
 // Gerar consultas distribuídas ao longo de todo o ano de 2025
@@ -137,7 +147,7 @@ for (let month = 0; month < 12; month++) {
     const hours = ['08:00', '09:00', '10:00', '11:00', '14:00', '15:00', '16:00', '17:00'];
     const time = hours[Math.floor(Math.random() * hours.length)];
     const isTeleconsulta = Math.random() > 0.5;
-    const appointmentStatus = generateAppointmentStatus();
+    const appointmentStatus = generateAppointmentStatus(date);
     
     appointments.push({
       id: String(appointmentId++),
@@ -146,7 +156,7 @@ for (let month = 0; month < 12; month++) {
       date,
       time,
       duration: [50, 60, 90][Math.floor(Math.random() * 3)],
-      status: appointmentStatus, // Usar função para alta taxa de presença
+      status: appointmentStatus, // Status baseado na data
       type: isTeleconsulta ? 'teleconsulta' : 'presencial',
       meetingLink: isTeleconsulta && Math.random() > 0.3 
         ? `https://meet.google.com/${Math.random().toString(36).substring(7)}` 
@@ -219,8 +229,8 @@ let paymentId = 1;
 // 88% completed, 10% pending, 2% cancelled
 function generatePaymentStatus() {
   const rand = Math.random();
-  if (rand < 0.88) return 'completed'; // 88% concluídos (maioria)
-  if (rand < 0.98) return 'pending';   // 10% pendentes (poucos)
+  if (rand < 0.90) return 'completed'; // 90% concluídos/pagos (maioria)
+  if (rand < 0.98) return 'pending';   // 8% pendentes (poucos)
   return 'cancelled';                   // 2% cancelados (raros)
 }
 

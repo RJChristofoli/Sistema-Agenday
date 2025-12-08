@@ -140,9 +140,9 @@ export function DashboardPage() {
           </div>
         </div>
 
-        {/* Alerts */}
+        {/* Notifications */}
         <div className="bg-card rounded-xl border border-border p-6 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
-          <h2 className="text-lg font-semibold text-foreground mb-4">Alertas</h2>
+          <h2 className="text-lg font-semibold text-foreground mb-4">Notificações</h2>
 
           <div className="space-y-3">
             {pendingPayments > 0 && (
@@ -170,7 +170,7 @@ export function DashboardPage() {
             )}
 
             {pendingPayments === 0 && noShows === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-4">Nenhum alerta no momento</p>
+              <p className="text-sm text-muted-foreground text-center py-4">Nenhuma notificação no momento</p>
             )}
           </div>
         </div>

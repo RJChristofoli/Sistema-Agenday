@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
-import { Video, ExternalLink, Copy, Clock, Calendar, Settings, Plus, Check } from 'lucide-react'
+import { Video, ExternalLink, Copy, Clock, Calendar, Settings, Plus, Check, Edit, Trash2 } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
@@ -12,7 +12,21 @@ import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { teleconsultationService } from '../services/teleconsultationService'
-import type { Appointment } from '@/types'
+import { agendaService } from '@/features/agenda/services/agendaService'
+import { patientsService } from '@/features/patients/services/patientsService'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import type { Appointment, Patient } from '@/types'
 import {
   Pagination,
   PaginationContent,
@@ -38,24 +52,43 @@ export function TeleconsultationPage() {
   })
   const [loading, setLoading] = useState(true)
   const [historyPage, setHistoryPage] = useState(1)
+  const [upcomingPage, setUpcomingPage] = useState(1)
   const historyItemsPerPage = 10
+  const upcomingItemsPerPage = 10
+  const [isNewTeleconsultationOpen, setIsNewTeleconsultationOpen] = useState(false)
+  const [isEditTeleconsultationOpen, setIsEditTeleconsultationOpen] = useState(false)
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [selectedTeleconsultation, setSelectedTeleconsultation] = useState<Appointment | null>(null)
+  const [teleconsultationToDelete, setTeleconsultationToDelete] = useState<Appointment | null>(null)
+  const [patients, setPatients] = useState<Patient[]>([])
+  
+  // Form states
+  const [teleconsultationForm, setTeleconsultationForm] = useState({
+    patientId: '',
+    date: '',
+    time: '',
+    duration: 60,
+    notes: '',
+  })
 
   useEffect(() => {
     async function loadData() {
       try {
         setLoading(true)
-        const [today, upcoming, completed, stats, configData] = await Promise.all([
+        const [today, upcoming, completed, stats, configData, patientsData] = await Promise.all([
           teleconsultationService.getTodayTeleconsultations(),
           teleconsultationService.getUpcomingTeleconsultations(),
           teleconsultationService.getCompletedTeleconsultations(),
           teleconsultationService.getMonthlyStats(),
           teleconsultationService.getConfig(),
+          patientsService.list(),
         ])
 
         setTodayTeleconsultas(today)
         setUpcomingTeleconsultas(upcoming)
         setCompletedTeleconsultas(completed)
         setMonthlyStats(stats)
+        setPatients(patientsData)
         if (configData) {
           setConfig({
             defaultPlatform: configData.defaultPlatform,
@@ -73,6 +106,23 @@ export function TeleconsultationPage() {
 
     loadData()
   }, [])
+
+  const reloadData = async () => {
+    try {
+      const [today, upcoming, completed, stats] = await Promise.all([
+        teleconsultationService.getTodayTeleconsultations(),
+        teleconsultationService.getUpcomingTeleconsultations(),
+        teleconsultationService.getCompletedTeleconsultations(),
+        teleconsultationService.getMonthlyStats(),
+      ])
+      setTodayTeleconsultas(today)
+      setUpcomingTeleconsultas(upcoming)
+      setCompletedTeleconsultas(completed)
+      setMonthlyStats(stats)
+    } catch (error) {
+      console.error('Error reloading data:', error)
+    }
+  }
 
   const copyToClipboard = (link: string, id: string) => {
     navigator.clipboard.writeText(link)
@@ -92,8 +142,110 @@ export function TeleconsultationPage() {
     }
   }
 
+  const handleNewTeleconsultation = async () => {
+    try {
+      const patient = patients.find((p) => p.id === teleconsultationForm.patientId)
+      if (!patient) {
+        toast.error('Selecione um paciente')
+        return
+      }
+
+      if (!teleconsultationForm.date || !teleconsultationForm.time) {
+        toast.error('Preencha data e horário')
+        return
+      }
+
+      // Criar o appointment primeiro
+      const newAppointment = await agendaService.create({
+        patientId: teleconsultationForm.patientId,
+        patientName: patient.name,
+        date: teleconsultationForm.date,
+        time: teleconsultationForm.time,
+        duration: teleconsultationForm.duration,
+        status: 'scheduled',
+        type: 'teleconsulta',
+        paymentStatus: 'pending',
+        value: 150, // Valor padrão
+        notes: teleconsultationForm.notes,
+      })
+
+      // Gerar link após criar o appointment (o generateMeetingLink já atualiza o appointment)
+      if (config.autoGenerateLink && newAppointment.id) {
+        try {
+          await teleconsultationService.generateMeetingLink(newAppointment.id)
+        } catch (linkError) {
+          console.error('Erro ao gerar link:', linkError)
+          // Não falhar a criação se o link não puder ser gerado
+        }
+      }
+
+      toast.success('Teleconsulta agendada com sucesso!')
+      setIsNewTeleconsultationOpen(false)
+      resetTeleconsultationForm()
+      await reloadData()
+    } catch (error) {
+      console.error('Erro ao agendar teleconsulta:', error)
+      toast.error('Erro ao agendar teleconsulta')
+    }
+  }
+
+  const handleEditTeleconsultation = (apt: Appointment) => {
+    setSelectedTeleconsultation(apt)
+    setTeleconsultationForm({
+      patientId: apt.patientId,
+      date: apt.date,
+      time: apt.time,
+      duration: apt.duration,
+      notes: apt.notes || '',
+    })
+    setIsEditTeleconsultationOpen(true)
+  }
+
+  const handleUpdateTeleconsultation = async () => {
+    if (!selectedTeleconsultation) return
+
+    try {
+      await agendaService.update(selectedTeleconsultation.id, {
+        date: teleconsultationForm.date,
+        time: teleconsultationForm.time,
+        notes: teleconsultationForm.notes,
+      })
+      toast.success('Teleconsulta atualizada com sucesso!')
+      setIsEditTeleconsultationOpen(false)
+      setSelectedTeleconsultation(null)
+      resetTeleconsultationForm()
+      await reloadData()
+    } catch (error) {
+      toast.error('Erro ao atualizar teleconsulta')
+    }
+  }
+
+  const handleDeleteTeleconsultation = async () => {
+    if (!teleconsultationToDelete) return
+
+    try {
+      await agendaService.delete(teleconsultationToDelete.id)
+      toast.success('Teleconsulta excluída com sucesso!')
+      setIsDeleteDialogOpen(false)
+      setTeleconsultationToDelete(null)
+      await reloadData()
+    } catch (error) {
+      toast.error('Erro ao excluir teleconsulta')
+    }
+  }
+
+  const resetTeleconsultationForm = () => {
+    setTeleconsultationForm({
+      patientId: '',
+      date: '',
+      time: '',
+      duration: 60,
+      notes: '',
+    })
+  }
+
   const generateNewLink = async () => {
-    toast.success('Funcionalidade de gerar link será implementada em breve!')
+    setIsNewTeleconsultationOpen(true)
   }
 
   const paginatedHistory = useMemo(() => {
@@ -102,10 +254,21 @@ export function TeleconsultationPage() {
     return completedTeleconsultas.slice(startIndex, endIndex)
   }, [completedTeleconsultas, historyPage, historyItemsPerPage])
 
+  const paginatedUpcoming = useMemo(() => {
+    const startIndex = (upcomingPage - 1) * upcomingItemsPerPage
+    const endIndex = startIndex + upcomingItemsPerPage
+    return upcomingTeleconsultas.slice(startIndex, endIndex)
+  }, [upcomingTeleconsultas, upcomingPage, upcomingItemsPerPage])
+
   const historyTotalPages = useMemo(() => {
     const total = completedTeleconsultas.length
     return Math.max(1, Math.ceil(total / historyItemsPerPage))
   }, [completedTeleconsultas.length, historyItemsPerPage])
+
+  const upcomingTotalPages = useMemo(() => {
+    const total = upcomingTeleconsultas.length
+    return Math.max(1, Math.ceil(total / upcomingItemsPerPage))
+  }, [upcomingTeleconsultas.length, upcomingItemsPerPage])
 
   // Garantir que historyPage não exceda historyTotalPages
   useEffect(() => {
@@ -229,10 +392,89 @@ export function TeleconsultationPage() {
               </DialogContent>
             </Dialog>
 
-            <Button className="btn-gradient gap-2" onClick={generateNewLink}>
-              <Plus className="h-4 w-4" />
-              Nova Teleconsulta
-            </Button>
+            <Dialog open={isNewTeleconsultationOpen} onOpenChange={setIsNewTeleconsultationOpen}>
+              <DialogTrigger asChild>
+                <Button className="btn-gradient gap-2" onClick={generateNewLink}>
+                  <Plus className="h-4 w-4" />
+                  Nova Teleconsulta
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle>Agendar Nova Teleconsulta</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4 py-4">
+                  <div className="space-y-2">
+                    <Label>Paciente *</Label>
+                    <Select
+                      value={teleconsultationForm.patientId}
+                      onValueChange={(value) =>
+                        setTeleconsultationForm({ ...teleconsultationForm, patientId: value })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Selecione um paciente" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {patients.map((p) => (
+                          <SelectItem key={p.id} value={p.id}>
+                            {p.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label>Data *</Label>
+                      <Input
+                        type="date"
+                        value={teleconsultationForm.date}
+                        onChange={(e) =>
+                          setTeleconsultationForm({ ...teleconsultationForm, date: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Horário *</Label>
+                      <Input
+                        type="time"
+                        value={teleconsultationForm.time}
+                        onChange={(e) =>
+                          setTeleconsultationForm({ ...teleconsultationForm, time: e.target.value })
+                        }
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Duração (minutos)</Label>
+                    <Input
+                      type="number"
+                      value={teleconsultationForm.duration}
+                      onChange={(e) =>
+                        setTeleconsultationForm({
+                          ...teleconsultationForm,
+                          duration: parseInt(e.target.value) || 60,
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Observações</Label>
+                    <Textarea
+                      placeholder="Observações sobre a teleconsulta..."
+                      value={teleconsultationForm.notes}
+                      onChange={(e) =>
+                        setTeleconsultationForm({ ...teleconsultationForm, notes: e.target.value })
+                      }
+                    />
+                  </div>
+                  <Button onClick={handleNewTeleconsultation} className="w-full btn-gradient">
+                    Agendar Teleconsulta
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
           </div>
         }
       />
@@ -328,6 +570,27 @@ export function TeleconsultationPage() {
                         </a>
                       </>
                     )}
+                    <div className="flex gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleEditTeleconsultation(apt)}
+                        className="h-8 w-8 p-0"
+                      >
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setTeleconsultationToDelete(apt)
+                          setIsDeleteDialogOpen(true)
+                        }}
+                        className="h-8 w-8 p-0 text-destructive hover:text-destructive"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
                 </div>
 
@@ -352,7 +615,8 @@ export function TeleconsultationPage() {
         </TabsContent>
 
         <TabsContent value="upcoming" className="space-y-4 animate-fade-in">
-          {upcomingTeleconsultas.map((apt, index) => (
+          {paginatedUpcoming.length > 0 ? (
+            paginatedUpcoming.map((apt, index) => (
             <div
               key={apt.id}
               className="bg-card rounded-xl border border-border p-5 animate-slide-up"
@@ -378,10 +642,91 @@ export function TeleconsultationPage() {
                   </div>
                 </div>
 
-                <StatusBadge status={apt.status} />
+                <div className="flex gap-2">
+                  <StatusBadge status={apt.status} />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleEditTeleconsultation(apt)}
+                    className="h-8 w-8 p-0"
+                  >
+                    <Edit className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setTeleconsultationToDelete(apt)
+                      setIsDeleteDialogOpen(true)
+                    }}
+                    className="h-8 w-8 p-0 text-destructive hover:text-destructive"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
             </div>
-          ))}
+          ))
+          ) : (
+            <div className="text-center py-12 bg-card rounded-xl border border-border">
+              <Video className="h-12 w-12 mx-auto text-muted-foreground/50 mb-3" />
+              <p className="text-muted-foreground">Nenhuma teleconsulta agendada para os próximos dias</p>
+            </div>
+          )}
+
+          {/* Pagination for Upcoming */}
+          {upcomingTotalPages > 1 && (
+            <div className="mt-6 flex justify-center">
+              <Pagination>
+                <PaginationContent>
+                  <PaginationItem>
+                    <PaginationPrevious
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        if (upcomingPage > 1) setUpcomingPage(upcomingPage - 1)
+                      }}
+                      className={upcomingPage === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                    />
+                  </PaginationItem>
+                  {getPageNumbers(upcomingPage, upcomingTotalPages).map((page, index) => {
+                    if (page === 'ellipsis') {
+                      return (
+                        <PaginationItem key={`ellipsis-${index}`}>
+                          <PaginationEllipsis />
+                        </PaginationItem>
+                      )
+                    }
+                    return (
+                      <PaginationItem key={page}>
+                        <PaginationLink
+                          href="#"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            setUpcomingPage(page as number)
+                          }}
+                          isActive={upcomingPage === page}
+                          className="cursor-pointer"
+                        >
+                          {page}
+                        </PaginationLink>
+                      </PaginationItem>
+                    )
+                  })}
+                  <PaginationItem>
+                    <PaginationNext
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        if (upcomingPage < upcomingTotalPages) setUpcomingPage(upcomingPage + 1)
+                      }}
+                      className={upcomingPage === upcomingTotalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                    />
+                  </PaginationItem>
+                </PaginationContent>
+              </Pagination>
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="history" className="animate-fade-in">
@@ -401,7 +746,28 @@ export function TeleconsultationPage() {
                         </p>
                       </div>
                     </div>
-                    <StatusBadge status="completed" />
+                    <div className="flex gap-2">
+                      <StatusBadge status="completed" />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleEditTeleconsultation(apt)}
+                        className="h-8 w-8 p-0"
+                      >
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setTeleconsultationToDelete(apt)
+                          setIsDeleteDialogOpen(true)
+                        }}
+                        className="h-8 w-8 p-0 text-destructive hover:text-destructive"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
                 ))
               ) : (
@@ -468,6 +834,86 @@ export function TeleconsultationPage() {
           </div>
         </TabsContent>
       </Tabs>
+
+      {/* Edit Teleconsultation Dialog */}
+      <Dialog open={isEditTeleconsultationOpen} onOpenChange={setIsEditTeleconsultationOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Editar Teleconsulta</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Data *</Label>
+                <Input
+                  type="date"
+                  value={teleconsultationForm.date}
+                  onChange={(e) =>
+                    setTeleconsultationForm({ ...teleconsultationForm, date: e.target.value })
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Horário *</Label>
+                <Input
+                  type="time"
+                  value={teleconsultationForm.time}
+                  onChange={(e) =>
+                    setTeleconsultationForm({ ...teleconsultationForm, time: e.target.value })
+                  }
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Duração (minutos)</Label>
+              <Input
+                type="number"
+                value={teleconsultationForm.duration}
+                onChange={(e) =>
+                  setTeleconsultationForm({
+                    ...teleconsultationForm,
+                    duration: parseInt(e.target.value) || 60,
+                  })
+                }
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Observações</Label>
+              <Textarea
+                placeholder="Observações sobre a teleconsulta..."
+                value={teleconsultationForm.notes}
+                onChange={(e) =>
+                  setTeleconsultationForm({ ...teleconsultationForm, notes: e.target.value })
+                }
+              />
+            </div>
+            <Button onClick={handleUpdateTeleconsultation} className="w-full btn-gradient">
+              Atualizar Teleconsulta
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirmar Exclusão</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja excluir esta teleconsulta? Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteTeleconsultation}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

@@ -1,20 +1,31 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Video, Clock, MapPin } from 'lucide-react'
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Video, Clock, MapPin, Edit, Trash2 } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
 import { patientsService } from '../../patients/services/patientsService'
 import { agendaService } from '../services/agendaService'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from 'sonner'
 import { useAgenda } from '../hooks/useAgenda'
-import type { Patient } from '@/types'
+import type { Patient, Appointment } from '@/types'
 
 const weekDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const hours = Array.from({ length: 11 }, (_, i) => `${String(8 + i).padStart(2, '0')}:00`)
@@ -34,6 +45,21 @@ export function AgendaPage() {
   } = useAgenda()
   const [patients, setPatients] = useState<Patient[]>([])
   const [isNewAppointmentOpen, setIsNewAppointmentOpen] = useState(false)
+  const [isEditAppointmentOpen, setIsEditAppointmentOpen] = useState(false)
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null)
+  const [appointmentToDelete, setAppointmentToDelete] = useState<Appointment | null>(null)
+  
+  // Form states
+  const [appointmentForm, setAppointmentForm] = useState({
+    patientId: '',
+    date: '',
+    time: '',
+    duration: 60,
+    type: 'presencial' as 'presencial' | 'teleconsulta',
+    notes: '',
+    value: 150,
+  })
 
   useEffect(() => {
     loadPatients()
@@ -54,15 +80,142 @@ export function AgendaPage() {
     return date.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
   }
 
+  const checkTimeConflict = (date: string, time: string, duration: number, excludeId?: string): boolean => {
+    const appointmentsForDate = appointments.filter((apt) => apt.date === date && apt.id !== excludeId)
+    
+    const [newHour, newMinute] = time.split(':').map(Number)
+    const newStartMinutes = newHour * 60 + newMinute
+    const newEndMinutes = newStartMinutes + duration
+
+    for (const apt of appointmentsForDate) {
+      const [aptHour, aptMinute] = apt.time.split(':').map(Number)
+      const aptStartMinutes = aptHour * 60 + aptMinute
+      const aptEndMinutes = aptStartMinutes + apt.duration
+
+      // Verifica sobreposição
+      if (
+        (newStartMinutes >= aptStartMinutes && newStartMinutes < aptEndMinutes) ||
+        (newEndMinutes > aptStartMinutes && newEndMinutes <= aptEndMinutes) ||
+        (newStartMinutes <= aptStartMinutes && newEndMinutes >= aptEndMinutes)
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
   const handleNewAppointment = async () => {
     try {
-      // Aqui você implementaria a lógica de criação usando createAppointment
+      if (!appointmentForm.patientId || !appointmentForm.date || !appointmentForm.time) {
+        toast.error('Preencha todos os campos obrigatórios')
+        return
+      }
+
+      // Validar conflito de horário
+      if (checkTimeConflict(appointmentForm.date, appointmentForm.time, appointmentForm.duration)) {
+        toast.error('Este horário já está ocupado. Por favor, escolha outro horário.')
+        return
+      }
+
+      const patient = patients.find((p) => p.id === appointmentForm.patientId)
+      if (!patient) {
+        toast.error('Paciente não encontrado')
+        return
+      }
+
+      await agendaService.create({
+        patientId: appointmentForm.patientId,
+        patientName: patient.name,
+        date: appointmentForm.date,
+        time: appointmentForm.time,
+        duration: appointmentForm.duration,
+        status: 'scheduled',
+        type: appointmentForm.type,
+        paymentStatus: 'pending',
+        value: appointmentForm.value,
+        notes: appointmentForm.notes,
+      })
+
       toast.success('Consulta agendada com sucesso!')
       setIsNewAppointmentOpen(false)
+      resetAppointmentForm()
       await refresh()
     } catch (error) {
       toast.error('Erro ao agendar consulta')
     }
+  }
+
+  const handleEditAppointment = (apt: Appointment) => {
+    setSelectedAppointment(apt)
+    setAppointmentForm({
+      patientId: apt.patientId,
+      date: apt.date,
+      time: apt.time,
+      duration: apt.duration,
+      type: apt.type,
+      notes: apt.notes || '',
+      value: apt.value,
+    })
+    setIsEditAppointmentOpen(true)
+  }
+
+  const handleUpdateAppointment = async () => {
+    if (!selectedAppointment) return
+
+    try {
+      // Validar conflito de horário (excluindo o próprio appointment)
+      if (
+        checkTimeConflict(
+          appointmentForm.date,
+          appointmentForm.time,
+          appointmentForm.duration,
+          selectedAppointment.id
+        )
+      ) {
+        toast.error('Este horário já está ocupado. Por favor, escolha outro horário.')
+        return
+      }
+
+      await agendaService.update(selectedAppointment.id, {
+        date: appointmentForm.date,
+        time: appointmentForm.time,
+        notes: appointmentForm.notes,
+      })
+
+      toast.success('Consulta atualizada com sucesso!')
+      setIsEditAppointmentOpen(false)
+      setSelectedAppointment(null)
+      resetAppointmentForm()
+      await refresh()
+    } catch (error) {
+      toast.error('Erro ao atualizar consulta')
+    }
+  }
+
+  const handleDeleteAppointment = async () => {
+    if (!appointmentToDelete) return
+
+    try {
+      await agendaService.delete(appointmentToDelete.id)
+      toast.success('Consulta excluída com sucesso!')
+      setIsDeleteDialogOpen(false)
+      setAppointmentToDelete(null)
+      await refresh()
+    } catch (error) {
+      toast.error('Erro ao excluir consulta')
+    }
+  }
+
+  const resetAppointmentForm = () => {
+    setAppointmentForm({
+      patientId: '',
+      date: '',
+      time: '',
+      duration: 60,
+      type: 'presencial',
+      notes: '',
+      value: 150,
+    })
   }
 
   return (
@@ -84,8 +237,13 @@ export function AgendaPage() {
               </DialogHeader>
               <div className="space-y-4 py-4">
                 <div className="space-y-2">
-                  <Label>Paciente</Label>
-                  <Select>
+                  <Label>Paciente *</Label>
+                  <Select
+                    value={appointmentForm.patientId}
+                    onValueChange={(value) =>
+                      setAppointmentForm({ ...appointmentForm, patientId: value })
+                    }
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Selecione um paciente" />
                     </SelectTrigger>
@@ -100,36 +258,81 @@ export function AgendaPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label>Data</Label>
-                    <Input type="date" defaultValue="2024-12-07" />
+                    <Label>Data *</Label>
+                    <Input
+                      type="date"
+                      value={appointmentForm.date}
+                      onChange={(e) =>
+                        setAppointmentForm({ ...appointmentForm, date: e.target.value })
+                      }
+                    />
                   </div>
                   <div className="space-y-2">
-                    <Label>Horário</Label>
-                    <Select>
+                    <Label>Horário *</Label>
+                    <Input
+                      type="time"
+                      value={appointmentForm.time}
+                      onChange={(e) =>
+                        setAppointmentForm({ ...appointmentForm, time: e.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Duração (minutos)</Label>
+                    <Input
+                      type="number"
+                      value={appointmentForm.duration}
+                      onChange={(e) =>
+                        setAppointmentForm({
+                          ...appointmentForm,
+                          duration: parseInt(e.target.value) || 60,
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Tipo *</Label>
+                    <Select
+                      value={appointmentForm.type}
+                      onValueChange={(value) =>
+                        setAppointmentForm({ ...appointmentForm, type: value as typeof appointmentForm.type })
+                      }
+                    >
                       <SelectTrigger>
-                        <SelectValue placeholder="Horário" />
+                        <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {hours.map((h) => (
-                          <SelectItem key={h} value={h}>
-                            {h}
-                          </SelectItem>
-                        ))}
+                        <SelectItem value="presencial">Presencial</SelectItem>
+                        <SelectItem value="teleconsulta">Teleconsulta</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label>Tipo</Label>
-                  <Select defaultValue="presencial">
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="presencial">Presencial</SelectItem>
-                      <SelectItem value="teleconsulta">Teleconsulta</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <Label>Valor (R$)</Label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    value={appointmentForm.value}
+                    onChange={(e) =>
+                      setAppointmentForm({
+                        ...appointmentForm,
+                        value: parseFloat(e.target.value) || 150,
+                      })
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Observações</Label>
+                  <Textarea
+                    placeholder="Observações sobre a consulta..."
+                    value={appointmentForm.notes}
+                    onChange={(e) =>
+                      setAppointmentForm({ ...appointmentForm, notes: e.target.value })
+                    }
+                  />
                 </div>
                 <Button onClick={handleNewAppointment} className="w-full btn-gradient">
                   Agendar Consulta
@@ -202,7 +405,7 @@ export function AgendaPage() {
                       {appointments.map((apt) => (
                         <div
                           key={apt.id}
-                          className={`p-2 rounded-lg text-xs cursor-pointer transition-all hover:scale-[1.02] ${
+                          className={`p-2 rounded-lg text-xs cursor-pointer transition-all hover:scale-[1.02] group relative ${
                             apt.type === 'teleconsulta'
                               ? 'bg-info/10 border border-info/30 text-info'
                               : 'bg-primary/10 border border-primary/30 text-primary'
@@ -215,6 +418,31 @@ export function AgendaPage() {
                           <div className="flex items-center gap-1 mt-1 text-muted-foreground">
                             <Clock className="h-3 w-3" />
                             {apt.duration}min
+                          </div>
+                          <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 flex gap-1 transition-opacity">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-5 w-5 p-0"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleEditAppointment(apt)
+                              }}
+                            >
+                              <Edit className="h-3 w-3" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-5 w-5 p-0 text-destructive hover:text-destructive"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setAppointmentToDelete(apt)
+                                setIsDeleteDialogOpen(true)
+                              }}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
                           </div>
                         </div>
                       ))}
@@ -266,7 +494,28 @@ export function AgendaPage() {
                                 </span>
                               </div>
                             </div>
-                            <StatusBadge status={apt.status} />
+                            <div className="flex gap-2">
+                              <StatusBadge status={apt.status} />
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleEditAppointment(apt)}
+                                className="h-8 w-8 p-0"
+                              >
+                                <Edit className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setAppointmentToDelete(apt)
+                                  setIsDeleteDialogOpen(true)
+                                }}
+                                className="h-8 w-8 p-0 text-destructive hover:text-destructive"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
                           </div>
                         </div>
                       ))
@@ -319,6 +568,105 @@ export function AgendaPage() {
           </div>
         </div>
       )}
+
+      {/* Edit Appointment Dialog */}
+      <Dialog open={isEditAppointmentOpen} onOpenChange={setIsEditAppointmentOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Editar Consulta</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Data *</Label>
+                <Input
+                  type="date"
+                  value={appointmentForm.date}
+                  onChange={(e) =>
+                    setAppointmentForm({ ...appointmentForm, date: e.target.value })
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Horário *</Label>
+                <Input
+                  type="time"
+                  value={appointmentForm.time}
+                  onChange={(e) =>
+                    setAppointmentForm({ ...appointmentForm, time: e.target.value })
+                  }
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Duração (minutos)</Label>
+                <Input
+                  type="number"
+                  value={appointmentForm.duration}
+                  onChange={(e) =>
+                    setAppointmentForm({
+                      ...appointmentForm,
+                      duration: parseInt(e.target.value) || 60,
+                    })
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Tipo *</Label>
+                <Select
+                  value={appointmentForm.type}
+                  onValueChange={(value) =>
+                    setAppointmentForm({ ...appointmentForm, type: value as typeof appointmentForm.type })
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="presencial">Presencial</SelectItem>
+                    <SelectItem value="teleconsulta">Teleconsulta</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Observações</Label>
+              <Textarea
+                placeholder="Observações sobre a consulta..."
+                value={appointmentForm.notes}
+                onChange={(e) =>
+                  setAppointmentForm({ ...appointmentForm, notes: e.target.value })
+                }
+              />
+            </div>
+            <Button onClick={handleUpdateAppointment} className="w-full btn-gradient">
+              Atualizar Consulta
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirmar Exclusão</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja excluir esta consulta? Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteAppointment}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
