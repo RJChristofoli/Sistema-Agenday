@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Video, ExternalLink, Copy, Clock, Calendar, Settings, Plus, Check } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -13,6 +13,15 @@ import { toast } from 'sonner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { teleconsultationService } from '../services/teleconsultationService'
 import type { Appointment } from '@/types'
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+  PaginationEllipsis,
+} from '@/components/ui/pagination'
 
 export function TeleconsultationPage() {
   const [isConfigOpen, setIsConfigOpen] = useState(false)
@@ -28,6 +37,8 @@ export function TeleconsultationPage() {
     reminder15MinBefore: true,
   })
   const [loading, setLoading] = useState(true)
+  const [historyPage, setHistoryPage] = useState(1)
+  const historyItemsPerPage = 10
 
   useEffect(() => {
     async function loadData() {
@@ -83,6 +94,51 @@ export function TeleconsultationPage() {
 
   const generateNewLink = async () => {
     toast.success('Funcionalidade de gerar link será implementada em breve!')
+  }
+
+  const paginatedHistory = useMemo(() => {
+    const startIndex = (historyPage - 1) * historyItemsPerPage
+    const endIndex = startIndex + historyItemsPerPage
+    return completedTeleconsultas.slice(startIndex, endIndex)
+  }, [completedTeleconsultas, historyPage, historyItemsPerPage])
+
+  const historyTotalPages = useMemo(() => {
+    const total = completedTeleconsultas.length
+    return Math.max(1, Math.ceil(total / historyItemsPerPage))
+  }, [completedTeleconsultas.length, historyItemsPerPage])
+
+  // Garantir que historyPage não exceda historyTotalPages
+  useEffect(() => {
+    if (historyPage > historyTotalPages && historyTotalPages > 0) {
+      setHistoryPage(historyTotalPages)
+    }
+  }, [historyTotalPages, historyPage])
+
+  const getPageNumbers = (current: number, total: number) => {
+    const delta = 2 // Número de páginas a mostrar de cada lado da página atual
+    const range = []
+    const rangeWithDots = []
+
+    for (let i = 1; i <= total; i++) {
+      if (i === 1 || i === total || (i >= current - delta && i <= current + delta)) {
+        range.push(i)
+      }
+    }
+
+    let l: number | null = null
+    for (const i of range) {
+      if (l) {
+        if (i - l === 2) {
+          rangeWithDots.push(l + 1)
+        } else if (i - l !== 1) {
+          rangeWithDots.push('ellipsis')
+        }
+      }
+      rangeWithDots.push(i)
+      l = i
+    }
+
+    return rangeWithDots
   }
 
   if (loading) {
@@ -230,7 +286,7 @@ export function TeleconsultationPage() {
             todayTeleconsultas.map((apt, index) => (
               <div
                 key={apt.id}
-                className="bg-card rounded-xl border border-border p-5 animate-slide-up"
+                className="bg-card rounded-xl border border-border p-5 card-hover animate-fade-in-up"
                 style={{ animationDelay: `${index * 0.1}s` }}
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -331,8 +387,8 @@ export function TeleconsultationPage() {
         <TabsContent value="history" className="animate-fade-in">
           <div className="bg-card rounded-xl border border-border p-6">
             <div className="space-y-4">
-              {completedTeleconsultas.length > 0 ? (
-                completedTeleconsultas.slice(0, 10).map((apt) => (
+              {paginatedHistory.length > 0 ? (
+                paginatedHistory.map((apt) => (
                   <div key={apt.id} className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
                     <div className="flex items-center gap-4">
                       <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
@@ -355,6 +411,60 @@ export function TeleconsultationPage() {
                 </div>
               )}
             </div>
+            
+            {/* Pagination for History */}
+            {historyTotalPages > 1 && (
+              <div className="mt-6 flex justify-center">
+                <Pagination>
+                  <PaginationContent>
+                    <PaginationItem>
+                      <PaginationPrevious
+                        href="#"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          if (historyPage > 1) setHistoryPage(historyPage - 1)
+                        }}
+                        className={historyPage === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                      />
+                    </PaginationItem>
+                    {getPageNumbers(historyPage, historyTotalPages).map((page, index) => {
+                      if (page === 'ellipsis') {
+                        return (
+                          <PaginationItem key={`ellipsis-${index}`}>
+                            <PaginationEllipsis />
+                          </PaginationItem>
+                        )
+                      }
+                      return (
+                        <PaginationItem key={page}>
+                          <PaginationLink
+                            href="#"
+                            onClick={(e) => {
+                              e.preventDefault()
+                              setHistoryPage(page as number)
+                            }}
+                            isActive={historyPage === page}
+                            className="cursor-pointer"
+                          >
+                            {page}
+                          </PaginationLink>
+                        </PaginationItem>
+                      )
+                    })}
+                    <PaginationItem>
+                      <PaginationNext
+                        href="#"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          if (historyPage < historyTotalPages) setHistoryPage(historyPage + 1)
+                        }}
+                        className={historyPage === historyTotalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                      />
+                    </PaginationItem>
+                  </PaginationContent>
+                </Pagination>
+              </div>
+            )}
           </div>
         </TabsContent>
       </Tabs>

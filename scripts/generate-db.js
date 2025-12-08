@@ -27,7 +27,8 @@ const specialties = [
 
 const categories = ['evolucao', 'anamnese', 'avaliacao', 'observacao', 'outro'];
 const statuses = ['scheduled', 'confirmed', 'completed', 'cancelled', 'no-show'];
-const paymentStatuses = ['pending', 'paid', 'partial'];
+const paymentStatuses = ['pending', 'paid', 'partial']; // Para appointments
+const paymentStatusesForPayments = ['pending', 'completed', 'cancelled']; // Para payments
 const paymentMethods = ['pix', 'card', 'cash', 'transfer'];
 const channels = ['whatsapp', 'sms', 'email'];
 const templateTypes = ['reminder', 'confirmation', 'cancellation', 'custom'];
@@ -109,6 +110,17 @@ for (let i = 1; i <= 80; i++) {
   });
 }
 
+// Função para gerar status de consulta com alta taxa de presença
+// 92% completed, 4% scheduled/confirmed, 2% cancelled, 2% no-show
+function generateAppointmentStatus() {
+  const rand = Math.random();
+  if (rand < 0.92) return 'completed';      // 92% realizadas (alta taxa de presença)
+  if (rand < 0.94) return 'confirmed';      // 2% confirmadas (aguardando)
+  if (rand < 0.96) return 'scheduled';      // 2% agendadas
+  if (rand < 0.98) return 'cancelled';      // 2% canceladas
+  return 'no-show';                          // 2% faltas (raras)
+}
+
 // Gerar consultas distribuídas ao longo de todo o ano de 2025
 // ~600 consultas (50 por mês em média)
 const appointments = [];
@@ -125,6 +137,7 @@ for (let month = 0; month < 12; month++) {
     const hours = ['08:00', '09:00', '10:00', '11:00', '14:00', '15:00', '16:00', '17:00'];
     const time = hours[Math.floor(Math.random() * hours.length)];
     const isTeleconsulta = Math.random() > 0.5;
+    const appointmentStatus = generateAppointmentStatus();
     
     appointments.push({
       id: String(appointmentId++),
@@ -133,7 +146,7 @@ for (let month = 0; month < 12; month++) {
       date,
       time,
       duration: [50, 60, 90][Math.floor(Math.random() * 3)],
-      status: statuses[Math.floor(Math.random() * statuses.length)],
+      status: appointmentStatus, // Usar função para alta taxa de presença
       type: isTeleconsulta ? 'teleconsulta' : 'presencial',
       meetingLink: isTeleconsulta && Math.random() > 0.3 
         ? `https://meet.google.com/${Math.random().toString(36).substring(7)}` 
@@ -202,6 +215,15 @@ for (let month = 0; month < 12; month++) {
 const payments = [];
 let paymentId = 1;
 
+// Função para gerar status de pagamento com distribuição realista
+// 88% completed, 10% pending, 2% cancelled
+function generatePaymentStatus() {
+  const rand = Math.random();
+  if (rand < 0.88) return 'completed'; // 88% concluídos (maioria)
+  if (rand < 0.98) return 'pending';   // 10% pendentes (poucos)
+  return 'cancelled';                   // 2% cancelados (raros)
+}
+
 // Gerar pagamentos para cada mês de 2025
 for (let month = 0; month < 12; month++) {
   // ~35-45 pagamentos por mês
@@ -211,6 +233,7 @@ for (let month = 0; month < 12; month++) {
     const appointment = appointments[Math.floor(Math.random() * appointments.length)];
     const patient = patients.find(p => p.id === appointment.patientId);
     const date = randomDateInMonth(2025, month);
+    const paymentStatus = generatePaymentStatus();
     
     payments.push({
       id: String(paymentId++),
@@ -219,9 +242,9 @@ for (let month = 0; month < 12; month++) {
       appointmentId: Math.random() > 0.3 ? appointment.id : undefined,
       amount: appointment.value,
       method: paymentMethods[Math.floor(Math.random() * paymentMethods.length)],
-      status: paymentStatuses[Math.floor(Math.random() * paymentStatuses.length)],
+      status: paymentStatus, // Usar status correto: 'pending' | 'completed' | 'cancelled'
       date,
-      receiptGenerated: Math.random() > 0.4,
+      receiptGenerated: paymentStatus === 'completed' ? Math.random() > 0.2 : false, // Completados têm mais chance de ter recibo
     });
   }
 }
@@ -377,6 +400,14 @@ const db = {
 
 // Salvar arquivo
 const outputPath = path.join(__dirname, '..', 'db.json');
+
+// Verificar se o arquivo existe e apagar antes de criar um novo
+if (fs.existsSync(outputPath)) {
+  fs.unlinkSync(outputPath);
+  console.log('🗑️  Arquivo db.json existente removido');
+}
+
+// Criar novo arquivo
 fs.writeFileSync(outputPath, JSON.stringify(db, null, 2), 'utf8');
 
 console.log('✅ Arquivo db.json criado com sucesso!');

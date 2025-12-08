@@ -1,4 +1,25 @@
+'use client'
+
 import { Sidebar, HeadBar } from '@/components/layout'
+import { SidebarProvider, useSidebarContext } from '@/contexts/SidebarContext'
+
+function DashboardContent({ children }: { children: React.ReactNode }) {
+  const { collapsed } = useSidebarContext()
+
+  return (
+    <div className="min-h-screen bg-background">
+      <Sidebar />
+      <div
+        className={`min-h-screen transition-all duration-300 ease-in-out ${
+          collapsed ? 'lg:ml-20' : 'lg:ml-64'
+        }`}
+      >
+        <HeadBar />
+        <main className="w-full animate-fade-in">{children}</main>
+      </div>
+    </div>
+  )
+}
 
 export default function DashboardLayout({
   children,
@@ -6,13 +27,9 @@ export default function DashboardLayout({
   children: React.ReactNode
 }) {
   return (
-    <div className="min-h-screen bg-background">
-      <Sidebar />
-      <div className="lg:ml-64 min-h-screen transition-all duration-300">
-        <HeadBar />
-        <main>{children}</main>
-      </div>
-    </div>
+    <SidebarProvider>
+      <DashboardContent>{children}</DashboardContent>
+    </SidebarProvider>
   )
 }
 

@@ -12,6 +12,8 @@ import {
   Eye,
   Download,
   X,
+  Edit,
+  Trash2,
 } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/button'
@@ -26,6 +28,16 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -40,6 +52,15 @@ import { ptBR } from 'date-fns/locale/pt-BR'
 import { medicalRecordsService } from '../services/medicalRecordsService'
 import { patientsService } from '../../patients/services/patientsService'
 import type { MedicalRecord, Patient } from '@/types'
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+  PaginationEllipsis,
+} from '@/components/ui/pagination'
 
 const categoryLabels: Record<string, string> = {
   evolucao: 'Evolução',
@@ -63,12 +84,25 @@ export function MedicalRecordsPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>('')
   const [dateFilter, setDateFilter] = useState<string>('')
   const [isNewRecordOpen, setIsNewRecordOpen] = useState(false)
+  const [isEditRecordOpen, setIsEditRecordOpen] = useState(false)
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [selectedRecord, setSelectedRecord] = useState<MedicalRecord | null>(null)
+  const [recordToDelete, setRecordToDelete] = useState<MedicalRecord | null>(null)
   const [viewMode, setViewMode] = useState<'list' | 'timeline'>('list')
   const [groupByPatient, setGroupByPatient] = useState(false)
   const [records, setRecords] = useState<MedicalRecord[]>([])
   const [patients, setPatients] = useState<Patient[]>([])
   const [loading, setLoading] = useState(true)
+  const [currentPage, setCurrentPage] = useState(1)
+  const itemsPerPage = 10
+  
+  // Form states
+  const [formData, setFormData] = useState({
+    patientId: '',
+    date: '',
+    content: '',
+    category: '' as 'evolucao' | 'anamnese' | 'avaliacao' | 'observacao' | 'outro' | '',
+  })
 
   useEffect(() => {
     loadData()
@@ -119,6 +153,72 @@ export function MedicalRecordsPage() {
     return grouped
   }, [filteredRecords, groupByPatient])
 
+  const paginatedRecords = useMemo(() => {
+    if (groupByPatient && groupedRecords) {
+      // Para agrupamento, paginar os grupos
+      const groups = Object.entries(groupedRecords)
+      const startIndex = (currentPage - 1) * itemsPerPage
+      const endIndex = startIndex + itemsPerPage
+      const paginatedGroups = groups.slice(startIndex, endIndex)
+      return Object.fromEntries(paginatedGroups)
+    } else {
+      // Para lista normal, paginar os registros
+      const sortedRecords = [...filteredRecords].sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+      )
+      const startIndex = (currentPage - 1) * itemsPerPage
+      const endIndex = startIndex + itemsPerPage
+      return sortedRecords.slice(startIndex, endIndex)
+    }
+  }, [filteredRecords, groupByPatient, groupedRecords, currentPage, itemsPerPage])
+
+  const totalPages = useMemo(() => {
+    if (groupByPatient && groupedRecords) {
+      const total = Object.keys(groupedRecords).length
+      return Math.max(1, Math.ceil(total / itemsPerPage))
+    }
+    const total = filteredRecords.length
+    return Math.max(1, Math.ceil(total / itemsPerPage))
+  }, [filteredRecords, groupByPatient, groupedRecords, itemsPerPage])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [searchTerm, selectedPatient, selectedCategory, dateFilter, groupByPatient])
+
+  // Garantir que currentPage não exceda totalPages
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages)
+    }
+  }, [totalPages, currentPage])
+
+  const getPageNumbers = (current: number, total: number) => {
+    const delta = 2 // Número de páginas a mostrar de cada lado da página atual
+    const range = []
+    const rangeWithDots = []
+
+    for (let i = 1; i <= total; i++) {
+      if (i === 1 || i === total || (i >= current - delta && i <= current + delta)) {
+        range.push(i)
+      }
+    }
+
+    let l: number | null = null
+    for (const i of range) {
+      if (l) {
+        if (i - l === 2) {
+          rangeWithDots.push(l + 1)
+        } else if (i - l !== 1) {
+          rangeWithDots.push('ellipsis')
+        }
+      }
+      rangeWithDots.push(i)
+      l = i
+    }
+
+    return rangeWithDots
+  }
+
   const stats = useMemo(() => {
     const total = records.length
     const byCategory = records.reduce((acc, record) => {
@@ -136,13 +236,73 @@ export function MedicalRecordsPage() {
 
   const handleNewRecord = async () => {
     try {
-      // TODO: Implementar criação de registro com dados do formulário
+      await medicalRecordsService.create({
+        patientId: formData.patientId,
+        date: formData.date,
+        content: formData.content,
+        category: formData.category || undefined,
+        createdBy: 'Dr. João Silva', // TODO: Pegar do contexto de autenticação
+      })
       toast.success('Registro criado com sucesso!')
       setIsNewRecordOpen(false)
+      resetForm()
       await loadData()
     } catch (error) {
       toast.error('Erro ao criar registro')
     }
+  }
+
+  const handleEditRecord = (record: MedicalRecord) => {
+    setSelectedRecord(record)
+    setFormData({
+      patientId: record.patientId,
+      date: record.date,
+      content: record.content,
+      category: record.category || '',
+    })
+    setIsEditRecordOpen(true)
+  }
+
+  const handleUpdateRecord = async () => {
+    if (!selectedRecord) return
+    
+    try {
+      await medicalRecordsService.update(selectedRecord.id, {
+        content: formData.content,
+        category: formData.category || undefined,
+        date: formData.date,
+      })
+      toast.success('Registro atualizado com sucesso!')
+      setIsEditRecordOpen(false)
+      setSelectedRecord(null)
+      resetForm()
+      await loadData()
+    } catch (error) {
+      toast.error('Erro ao atualizar registro')
+    }
+  }
+
+  const handleDeleteRecord = async () => {
+    if (!recordToDelete) return
+    
+    try {
+      await medicalRecordsService.delete(recordToDelete.id)
+      toast.success('Registro excluído com sucesso!')
+      setIsDeleteDialogOpen(false)
+      setRecordToDelete(null)
+      await loadData()
+    } catch (error) {
+      toast.error('Erro ao excluir registro')
+    }
+  }
+
+  const resetForm = () => {
+    setFormData({
+      patientId: '',
+      date: new Date().toISOString().split('T')[0],
+      content: '',
+      category: '',
+    })
   }
 
   const handleExport = () => {
@@ -152,6 +312,13 @@ export function MedicalRecordsPage() {
 
   const getPatientName = (patientId: string) => {
     return patients.find((p) => p.id === patientId)?.name || 'Paciente desconhecido'
+  }
+
+  const formatDate = (dateString: string | undefined) => {
+    if (!dateString) return 'Data não informada'
+    const date = new Date(dateString)
+    if (isNaN(date.getTime())) return 'Data inválida'
+    return format(date, "dd 'de' MMMM 'de' yyyy", { locale: ptBR })
   }
 
   return (
@@ -180,7 +347,10 @@ export function MedicalRecordsPage() {
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label>Paciente *</Label>
-                      <Select>
+                      <Select
+                        value={formData.patientId}
+                        onValueChange={(value) => setFormData({ ...formData, patientId: value })}
+                      >
                         <SelectTrigger>
                           <SelectValue placeholder="Selecione um paciente" />
                         </SelectTrigger>
@@ -195,12 +365,21 @@ export function MedicalRecordsPage() {
                     </div>
                     <div className="space-y-2">
                       <Label>Data *</Label>
-                      <Input type="date" defaultValue={new Date().toISOString().split('T')[0]} />
+                      <Input
+                        type="date"
+                        value={formData.date || new Date().toISOString().split('T')[0]}
+                        onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                      />
                     </div>
                   </div>
                   <div className="space-y-2">
                     <Label>Categoria</Label>
-                    <Select>
+                    <Select
+                      value={formData.category}
+                      onValueChange={(value) =>
+                        setFormData({ ...formData, category: value as typeof formData.category })
+                      }
+                    >
                       <SelectTrigger>
                         <SelectValue placeholder="Selecione a categoria" />
                       </SelectTrigger>
@@ -218,6 +397,8 @@ export function MedicalRecordsPage() {
                     <Textarea
                       placeholder="Descreva o registro clínico..."
                       className="min-h-[200px]"
+                      value={formData.content}
+                      onChange={(e) => setFormData({ ...formData, content: e.target.value })}
                     />
                   </div>
                   <div className="space-y-2">
@@ -363,8 +544,8 @@ export function MedicalRecordsPage() {
 
       {/* Lista de Registros */}
       <div className="space-y-4">
-        {groupByPatient && groupedRecords ? (
-          Object.entries(groupedRecords).map(([patientId, records]) => (
+        {groupByPatient && paginatedRecords && typeof paginatedRecords === 'object' && !Array.isArray(paginatedRecords) ? (
+          Object.entries(paginatedRecords).map(([patientId, records]) => (
             <Card key={patientId}>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -387,9 +568,7 @@ export function MedicalRecordsPage() {
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <span className="text-sm text-muted-foreground">
-                              {format(new Date(record.date), "dd 'de' MMMM 'de' yyyy", {
-                                locale: ptBR,
-                              })}
+                              {formatDate(record.date)}
                             </span>
                             {record.category && (
                               <Badge
@@ -400,13 +579,35 @@ export function MedicalRecordsPage() {
                               </Badge>
                             )}
                           </div>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setSelectedRecord(record)}
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Button>
+                          <div className="flex gap-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleEditRecord(record)}
+                              className="h-8 w-8 p-0"
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setRecordToDelete(record)
+                                setIsDeleteDialogOpen(true)
+                              }}
+                              className="h-8 w-8 p-0 text-destructive hover:text-destructive"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setSelectedRecord(record)}
+                              className="h-8 w-8 p-0"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                          </div>
                         </div>
                         <p className="text-sm text-foreground line-clamp-2">{record.content}</p>
                         {record.attachments && record.attachments.length > 0 && (
@@ -426,12 +627,10 @@ export function MedicalRecordsPage() {
             </Card>
           ))
         ) : (
-          filteredRecords
-            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-            .map((record) => {
+          (Array.isArray(paginatedRecords) ? paginatedRecords : []).map((record) => {
               const patient = patients.find((p) => p.id === record.patientId)
               return (
-                <Card key={record.id} className="hover:shadow-md transition-shadow">
+                <Card key={record.id} className="card-hover animate-fade-in-up">
                   <CardContent className="pt-6">
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex-1">
@@ -449,12 +648,10 @@ export function MedicalRecordsPage() {
                             </Badge>
                           )}
                         </div>
-                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                          <div className="flex items-center gap-4 text-sm text-muted-foreground">
                           <div className="flex items-center gap-1">
                             <Calendar className="h-4 w-4" />
-                            {format(new Date(record.date), "dd 'de' MMMM 'de' yyyy", {
-                              locale: ptBR,
-                            })}
+                            {formatDate(record.date)}
                           </div>
                           <div className="flex items-center gap-1">
                             <Clock className="h-4 w-4" />
@@ -462,13 +659,35 @@ export function MedicalRecordsPage() {
                           </div>
                         </div>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setSelectedRecord(record)}
-                      >
-                        <Eye className="h-4 w-4" />
-                      </Button>
+                      <div className="flex gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleEditRecord(record)}
+                          className="h-8 w-8 p-0"
+                        >
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setRecordToDelete(record)
+                            setIsDeleteDialogOpen(true)
+                          }}
+                          className="h-8 w-8 p-0 text-destructive hover:text-destructive"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setSelectedRecord(record)}
+                          className="h-8 w-8 p-0"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                      </div>
                     </div>
                     <p className="text-foreground mb-3 line-clamp-3">{record.content}</p>
                     {record.attachments && record.attachments.length > 0 && (
@@ -501,6 +720,60 @@ export function MedicalRecordsPage() {
         </Card>
       )}
 
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="mt-6 flex justify-center">
+          <Pagination>
+            <PaginationContent>
+              <PaginationItem>
+                <PaginationPrevious
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    if (currentPage > 1) setCurrentPage(currentPage - 1)
+                  }}
+                  className={currentPage === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                />
+              </PaginationItem>
+              {getPageNumbers(currentPage, totalPages).map((page, index) => {
+                if (page === 'ellipsis') {
+                  return (
+                    <PaginationItem key={`ellipsis-${index}`}>
+                      <PaginationEllipsis />
+                    </PaginationItem>
+                  )
+                }
+                return (
+                  <PaginationItem key={page}>
+                    <PaginationLink
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        setCurrentPage(page as number)
+                      }}
+                      isActive={currentPage === page}
+                      className="cursor-pointer"
+                    >
+                      {page}
+                    </PaginationLink>
+                  </PaginationItem>
+                )
+              })}
+              <PaginationItem>
+                <PaginationNext
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    if (currentPage < totalPages) setCurrentPage(currentPage + 1)
+                  }}
+                  className={currentPage === totalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
+        </div>
+      )}
+
       {/* Modal de Detalhes */}
       <Dialog open={!!selectedRecord} onOpenChange={() => setSelectedRecord(null)}>
         <DialogContent className="sm:max-w-3xl">
@@ -521,9 +794,7 @@ export function MedicalRecordsPage() {
                   <div>
                     <Label className="text-muted-foreground">Data</Label>
                     <p className="font-medium">
-                      {format(new Date(selectedRecord.date), "dd 'de' MMMM 'de' yyyy", {
-                        locale: ptBR,
-                      })}
+                      {formatDate(selectedRecord.date)}
                     </p>
                   </div>
                   <div>
@@ -574,6 +845,96 @@ export function MedicalRecordsPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* Edit Record Dialog */}
+      <Dialog open={isEditRecordOpen} onOpenChange={setIsEditRecordOpen}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Editar Registro</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Paciente *</Label>
+                <Select
+                  value={formData.patientId}
+                  onValueChange={(value) => setFormData({ ...formData, patientId: value })}
+                  disabled
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione um paciente" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {patients.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Data *</Label>
+                <Input
+                  type="date"
+                  value={formData.date}
+                  onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Categoria</Label>
+              <Select
+                value={formData.category}
+                onValueChange={(value) =>
+                  setFormData({ ...formData, category: value as typeof formData.category })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione a categoria" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="evolucao">Evolução</SelectItem>
+                  <SelectItem value="anamnese">Anamnese</SelectItem>
+                  <SelectItem value="avaliacao">Avaliação</SelectItem>
+                  <SelectItem value="observacao">Observação</SelectItem>
+                  <SelectItem value="outro">Outro</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Conteúdo *</Label>
+              <Textarea
+                placeholder="Descreva o registro clínico..."
+                className="min-h-[200px]"
+                value={formData.content}
+                onChange={(e) => setFormData({ ...formData, content: e.target.value })}
+              />
+            </div>
+            <Button onClick={handleUpdateRecord} className="w-full btn-gradient">
+              Atualizar Registro
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Confirmar Exclusão</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem certeza que deseja excluir este registro? Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteRecord} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

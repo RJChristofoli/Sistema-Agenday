@@ -20,6 +20,7 @@ import {
 import { cn } from '@/lib/utils'
 import { useState } from 'react'
 import { mockNotifications } from '@/data/mockData'
+import { useSidebarContext } from '@/contexts/SidebarContext'
 
 const navItems = [
   { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
@@ -34,7 +35,7 @@ const navItems = [
 ]
 
 export function Sidebar() {
-  const [collapsed, setCollapsed] = useState(false)
+  const { collapsed, setCollapsed } = useSidebarContext()
   const [mobileOpen, setMobileOpen] = useState(false)
   const pathname = usePathname()
 

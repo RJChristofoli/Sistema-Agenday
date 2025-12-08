@@ -108,7 +108,9 @@ export function ReportsPage() {
     1
   )
 
-  const maxRevenueValue = Math.max(...monthlyRevenue.map((m) => m.amount), 1)
+  const maxRevenueValue = monthlyRevenue.length > 0 
+    ? Math.max(...monthlyRevenue.map((m) => m.amount || 0), 1)
+    : 1
   const maxPatientsValue = Math.max(...newPatientsByMonth.map((m) => m.count), 1)
 
   return (
@@ -252,26 +254,33 @@ export function ReportsPage() {
             {/* Revenue Chart */}
             <div className="bg-card rounded-xl border border-border p-6">
               <h3 className="font-semibold text-foreground mb-6">Receita Mensal</h3>
-              <div className="h-64 flex items-end justify-between gap-2">
-                {monthlyRevenue.map((monthData) => {
-                  const monthDate = new Date(monthData.month + '-01')
-                  const monthName = monthNames[monthDate.getMonth()]
-                  const height = (monthData.amount / maxRevenueValue) * 100
+              {monthlyRevenue.length > 0 ? (
+                <div className="h-64 flex items-end justify-between gap-2">
+                  {monthlyRevenue.map((monthData) => {
+                    const monthDate = new Date(monthData.month + '-01')
+                    const monthName = monthNames[monthDate.getMonth()]
+                    const amount = monthData.amount || 0
+                    const height = maxRevenueValue > 0 ? Math.max((amount / maxRevenueValue) * 100, 5) : 5
 
-                  return (
-                    <div key={monthData.month} className="flex-1 flex flex-col items-center gap-2">
-                      <div
-                        className="w-full bg-success rounded-t-lg transition-all hover:bg-success/80"
-                        style={{ height: `${height}%` }}
-                      />
-                      <span className="text-xs text-muted-foreground">{monthName}</span>
-                      <span className="text-xs font-medium text-foreground">
-                        {formatCurrency(monthData.amount)}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
+                    return (
+                      <div key={monthData.month} className="flex-1 flex flex-col items-center gap-2">
+                        <div
+                          className="w-full bg-success rounded-t-lg transition-all hover:bg-success/80 min-h-[20px]"
+                          style={{ height: `${height}%` }}
+                        />
+                        <span className="text-xs text-muted-foreground">{monthName}</span>
+                        <span className="text-xs font-medium text-foreground">
+                          {formatCurrency(amount)}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="h-64 flex items-center justify-center">
+                  <p className="text-muted-foreground">Nenhum dado disponível</p>
+                </div>
+              )}
             </div>
 
             {/* Payment Methods */}

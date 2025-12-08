@@ -11,8 +11,7 @@ import { useDashboard } from '../hooks/useDashboard'
 import { dashboardService } from '../services/dashboardService'
 
 export function DashboardPage() {
-  const { professional, todayAppointments, pendingPayments, noShows, unreadNotifications, loading } =
-    useDashboard()
+  const { professional, todayAppointments, pendingPayments, noShows, loading } = useDashboard()
   const [stats, setStats] = useState({
     todayAppointments: 0,
     activePatients: 0,
@@ -95,7 +94,7 @@ export function DashboardPage() {
 
       <div className="grid lg:grid-cols-3 gap-6">
         {/* Today's Schedule */}
-        <div className="lg:col-span-2 bg-card rounded-xl border border-border p-6 animate-slide-up">
+        <div className="lg:col-span-2 bg-card rounded-xl border border-border p-6 animate-fade-in-up">
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-lg font-semibold text-foreground">Agenda de Hoje</h2>
             <span className="text-sm text-muted-foreground">{formattedDate}</span>
@@ -106,7 +105,7 @@ export function DashboardPage() {
               todayAppointments.map((appointment, index) => (
                 <div
                   key={appointment.id}
-                  className="flex items-center gap-4 p-4 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
+                  className="flex items-center gap-4 p-4 rounded-lg bg-muted/30 hover:bg-muted/50 smooth-transition animate-fade-in-up"
                   style={{ animationDelay: `${index * 0.1}s` }}
                 >
                   <div className="flex-shrink-0 w-16 text-center">
@@ -141,69 +140,38 @@ export function DashboardPage() {
           </div>
         </div>
 
-        {/* Alerts & Notifications */}
-        <div className="space-y-6">
-          {/* Alerts */}
-          <div
-            className="bg-card rounded-xl border border-border p-6 animate-slide-up"
-            style={{ animationDelay: '0.2s' }}
-          >
-            <h2 className="text-lg font-semibold text-foreground mb-4">Alertas</h2>
+        {/* Alerts */}
+        <div className="bg-card rounded-xl border border-border p-6 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
+          <h2 className="text-lg font-semibold text-foreground mb-4">Alertas</h2>
 
-            <div className="space-y-3">
-              {pendingPayments > 0 && (
-                <div className="flex items-start gap-3 p-3 rounded-lg bg-warning/5 border border-warning/20">
-                  <DollarSign className="h-5 w-5 text-warning flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{pendingPayments} pagamentos pendentes</p>
-                    <Link href="/financeiro" className="text-xs text-primary hover:underline">
-                      Ver detalhes
-                    </Link>
-                  </div>
+          <div className="space-y-3">
+            {pendingPayments > 0 && (
+              <div className="flex items-start gap-3 p-3 rounded-lg bg-warning/5 border border-warning/20">
+                <DollarSign className="h-5 w-5 text-warning flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-medium text-foreground">{pendingPayments} pagamentos pendentes</p>
+                  <Link href="/financeiro" className="text-xs text-primary hover:underline">
+                    Ver detalhes
+                  </Link>
                 </div>
-              )}
+              </div>
+            )}
 
-              {noShows > 0 && (
-                <div className="flex items-start gap-3 p-3 rounded-lg bg-destructive/5 border border-destructive/20">
-                  <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{noShows} falta(s) recente(s)</p>
-                    <Link href="/relatorios" className="text-xs text-primary hover:underline">
-                      Ver relatório
-                    </Link>
-                  </div>
+            {noShows > 0 && (
+              <div className="flex items-start gap-3 p-3 rounded-lg bg-destructive/5 border border-destructive/20">
+                <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-medium text-foreground">{noShows} falta(s) recente(s)</p>
+                  <Link href="/relatorios" className="text-xs text-primary hover:underline">
+                    Ver relatório
+                  </Link>
                 </div>
-              )}
-            </div>
-          </div>
+              </div>
+            )}
 
-          {/* Recent Notifications */}
-          <div
-            className="bg-card rounded-xl border border-border p-6 animate-slide-up"
-            style={{ animationDelay: '0.3s' }}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-foreground">Notificações</h2>
-              <Link href="/notificacoes" className="text-sm text-primary hover:underline">
-                Ver todas
-              </Link>
-            </div>
-
-            <div className="space-y-3">
-              {unreadNotifications.slice(0, 3).map((notification) => (
-                <div key={notification.id} className="flex items-start gap-3 p-3 rounded-lg bg-muted/30">
-                  <div className="w-2 h-2 rounded-full bg-primary mt-2 flex-shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-foreground">{notification.title}</p>
-                    <p className="text-xs text-muted-foreground truncate">{notification.message}</p>
-                  </div>
-                </div>
-              ))}
-
-              {unreadNotifications.length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-4">Nenhuma notificação nova</p>
-              )}
-            </div>
+            {pendingPayments === 0 && noShows === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-4">Nenhum alerta no momento</p>
+            )}
           </div>
         </div>
       </div>

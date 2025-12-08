@@ -42,6 +42,15 @@ import { useFinancial } from '../hooks/useFinancial'
 import { patientsService } from '../../patients/services/patientsService'
 import { useEffect } from 'react'
 import type { Payment, Patient } from '@/types'
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+  PaginationEllipsis,
+} from '@/components/ui/pagination'
 
 const methodLabels: Record<string, string> = {
   pix: 'PIX',
@@ -80,6 +89,8 @@ export function FinancialPage() {
   const [isNewPaymentOpen, setIsNewPaymentOpen] = useState(false)
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null)
   const [groupByPatient, setGroupByPatient] = useState(false)
+  const [currentPage, setCurrentPage] = useState(1)
+  const itemsPerPage = 10
 
   useEffect(() => {
     loadPatients()
@@ -119,6 +130,72 @@ export function FinancialPage() {
 
     return grouped
   }, [filteredPayments, groupByPatient])
+
+  const paginatedPayments = useMemo(() => {
+    if (groupByPatient && groupedPayments) {
+      // Para agrupamento, paginar os grupos
+      const groups = Object.entries(groupedPayments)
+      const startIndex = (currentPage - 1) * itemsPerPage
+      const endIndex = startIndex + itemsPerPage
+      const paginatedGroups = groups.slice(startIndex, endIndex)
+      return Object.fromEntries(paginatedGroups)
+    } else {
+      // Para lista normal, paginar os pagamentos
+      const sortedPayments = [...filteredPayments].sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+      )
+      const startIndex = (currentPage - 1) * itemsPerPage
+      const endIndex = startIndex + itemsPerPage
+      return sortedPayments.slice(startIndex, endIndex)
+    }
+  }, [filteredPayments, groupByPatient, groupedPayments, currentPage, itemsPerPage])
+
+  const totalPages = useMemo(() => {
+    if (groupByPatient && groupedPayments) {
+      const total = Object.keys(groupedPayments).length
+      return Math.max(1, Math.ceil(total / itemsPerPage))
+    }
+    const total = filteredPayments.length
+    return Math.max(1, Math.ceil(total / itemsPerPage))
+  }, [filteredPayments, groupByPatient, groupedPayments, itemsPerPage])
+
+  useEffect(() => {
+    setCurrentPage(1)
+  }, [searchTerm, selectedPatient, selectedMethod, selectedStatus, dateFilter, groupByPatient])
+
+  // Garantir que currentPage não exceda totalPages
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages)
+    }
+  }, [totalPages, currentPage])
+
+  const getPageNumbers = (current: number, total: number) => {
+    const delta = 2 // Número de páginas a mostrar de cada lado da página atual
+    const range = []
+    const rangeWithDots = []
+
+    for (let i = 1; i <= total; i++) {
+      if (i === 1 || i === total || (i >= current - delta && i <= current + delta)) {
+        range.push(i)
+      }
+    }
+
+    let l: number | null = null
+    for (const i of range) {
+      if (l) {
+        if (i - l === 2) {
+          rangeWithDots.push(l + 1)
+        } else if (i - l !== 1) {
+          rangeWithDots.push('ellipsis')
+        }
+      }
+      rangeWithDots.push(i)
+      l = i
+    }
+
+    return rangeWithDots
+  }
 
   const currentMonthRevenue = useMemo(() => {
     const now = new Date()
@@ -382,12 +459,12 @@ export function FinancialPage() {
 
       {/* Lista de Pagamentos */}
       <div className="space-y-4">
-        {groupByPatient && groupedPayments ? (
-          Object.entries(groupedPayments).map(([patientId, patientPayments]) => {
+        {groupByPatient && paginatedPayments && typeof paginatedPayments === 'object' && !Array.isArray(paginatedPayments) ? (
+          Object.entries(paginatedPayments).map(([patientId, patientPayments]) => {
             const patient = patients.find((p) => p.id === patientId)
             const total = patientPayments.reduce((sum, p) => sum + (p.status === 'completed' ? p.amount : 0), 0)
             return (
-              <Card key={patientId}>
+              <Card key={patientId} className="animate-fade-in-up">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <User className="h-5 w-5" />
@@ -444,10 +521,8 @@ export function FinancialPage() {
             )
           })
         ) : (
-          filteredPayments
-            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-            .map((payment) => (
-              <Card key={payment.id} className="hover:shadow-md transition-shadow">
+          (Array.isArray(paginatedPayments) ? paginatedPayments : []).map((payment) => (
+              <Card key={payment.id} className="card-hover animate-fade-in-up">
                 <CardContent className="pt-6">
                   <div className="flex items-start justify-between mb-4">
                     <div className="flex-1">
@@ -506,6 +581,60 @@ export function FinancialPage() {
             <p className="text-muted-foreground">Nenhum pagamento encontrado</p>
           </CardContent>
         </Card>
+      )}
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="mt-6 flex justify-center">
+          <Pagination>
+            <PaginationContent>
+              <PaginationItem>
+                <PaginationPrevious
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    if (currentPage > 1) setCurrentPage(currentPage - 1)
+                  }}
+                  className={currentPage === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                />
+              </PaginationItem>
+              {getPageNumbers(currentPage, totalPages).map((page, index) => {
+                if (page === 'ellipsis') {
+                  return (
+                    <PaginationItem key={`ellipsis-${index}`}>
+                      <PaginationEllipsis />
+                    </PaginationItem>
+                  )
+                }
+                return (
+                  <PaginationItem key={page}>
+                    <PaginationLink
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        setCurrentPage(page as number)
+                      }}
+                      isActive={currentPage === page}
+                      className="cursor-pointer"
+                    >
+                      {page}
+                    </PaginationLink>
+                  </PaginationItem>
+                )
+              })}
+              <PaginationItem>
+                <PaginationNext
+                  href="#"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    if (currentPage < totalPages) setCurrentPage(currentPage + 1)
+                  }}
+                  className={currentPage === totalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
+        </div>
       )}
 
       {/* Modal de Detalhes */}
