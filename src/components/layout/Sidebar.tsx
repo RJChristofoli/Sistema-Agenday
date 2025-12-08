@@ -12,7 +12,6 @@ import {
   MessageSquare,
   BarChart3,
   Settings,
-  LogOut,
   Bell,
   ChevronLeft,
   ChevronRight,
@@ -129,11 +128,6 @@ export function Sidebar() {
               </span>
             )}
           </Link>
-
-          <button className="nav-item w-full text-left hover:text-destructive">
-            <LogOut className="h-5 w-5 flex-shrink-0" />
-            {!collapsed && <span>Sair</span>}
-          </button>
         </div>
       </aside>
     </>
