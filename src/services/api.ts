@@ -1,62 +1,88 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api'
+/**
+ * Cliente HTTP base para APIs reais (produção)
+ * Separado do json-server que é apenas para desenvolvimento
+ */
 
-interface RequestOptions extends RequestInit {
-  params?: Record<string, string>
-}
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'
 
-class ApiService {
-  private async request<T>(
-    endpoint: string,
-    options: RequestOptions = {}
-  ): Promise<T> {
-    const { params, ...fetchOptions } = options
+class ApiClient {
+  private baseURL: string
 
-    let url = `${API_BASE_URL}${endpoint}`
-    
-    if (params) {
-      const searchParams = new URLSearchParams(params)
-      url += `?${searchParams.toString()}`
+  constructor(baseURL: string = API_BASE_URL) {
+    this.baseURL = baseURL
+  }
+
+  private async request<T>(endpoint: string, config: RequestInit = {}): Promise<T> {
+    const url = `${this.baseURL}${endpoint}`
+
+    const defaultHeaders: Record<string, string> = {
+      'Content-Type': 'application/json',
+    }
+
+    // Adicionar token de autenticação se existir
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+    if (token) {
+      defaultHeaders['Authorization'] = `Bearer ${token}`
     }
 
     const response = await fetch(url, {
-      ...fetchOptions,
+      ...config,
       headers: {
-        'Content-Type': 'application/json',
-        ...fetchOptions.headers,
+        ...defaultHeaders,
+        ...config.headers,
       },
     })
 
     if (!response.ok) {
-      throw new Error(`API Error: ${response.statusText}`)
+      const errorMessage = await response.text().catch(() => 'Unknown error')
+      throw new Error(`HTTP ${response.status}: ${errorMessage}`)
+    }
+
+    // Se a resposta estiver vazia (DELETE), retorna void
+    if (response.status === 204 || response.headers.get('content-length') === '0') {
+      return undefined as T
     }
 
     return response.json()
   }
 
-  async get<T>(endpoint: string, options?: RequestOptions): Promise<T> {
-    return this.request<T>(endpoint, { ...options, method: 'GET' })
+  async get<T>(endpoint: string, config?: RequestInit): Promise<T> {
+    return this.request<T>(endpoint, {
+      method: 'GET',
+      ...config,
+    })
   }
 
-  async post<T>(endpoint: string, data?: unknown, options?: RequestOptions): Promise<T> {
+  async post<T>(endpoint: string, data?: unknown, config?: RequestInit): Promise<T> {
     return this.request<T>(endpoint, {
-      ...options,
       method: 'POST',
-      body: JSON.stringify(data),
+      body: data ? JSON.stringify(data) : undefined,
+      ...config,
     })
   }
 
-  async put<T>(endpoint: string, data?: unknown, options?: RequestOptions): Promise<T> {
+  async patch<T>(endpoint: string, data?: unknown, config?: RequestInit): Promise<T> {
     return this.request<T>(endpoint, {
-      ...options,
-      method: 'PUT',
-      body: JSON.stringify(data),
+      method: 'PATCH',
+      body: data ? JSON.stringify(data) : undefined,
+      ...config,
     })
   }
 
-  async delete<T>(endpoint: string, options?: RequestOptions): Promise<T> {
-    return this.request<T>(endpoint, { ...options, method: 'DELETE' })
+  async put<T>(endpoint: string, data?: unknown, config?: RequestInit): Promise<T> {
+    return this.request<T>(endpoint, {
+      method: 'PUT',
+      body: data ? JSON.stringify(data) : undefined,
+      ...config,
+    })
+  }
+
+  async delete<T>(endpoint: string, config?: RequestInit): Promise<T> {
+    return this.request<T>(endpoint, {
+      method: 'DELETE',
+      ...config,
+    })
   }
 }
 
-export const api = new ApiService()
-
+export const api = new ApiClient()
