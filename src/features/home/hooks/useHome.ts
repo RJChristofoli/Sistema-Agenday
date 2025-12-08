@@ -1,3 +1,5 @@
+'use client'
+
 // Hook específico da feature Home
 import { useState } from 'react'
 

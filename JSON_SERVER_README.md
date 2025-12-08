@@ -75,23 +75,49 @@ O arquivo `db.json` contém:
 
 ## Integração no código
 
-O serviço `src/services/jsonServerApi.ts` contém funções para consumir a API:
+O projeto segue uma arquitetura limpa (Clean Architecture) com services organizados por feature. Cada feature possui seu próprio service dentro de `src/features/[feature]/services/`:
+
+### Estrutura de Services
+
+- **Pacientes**: `src/features/patients/services/patientsService.ts`
+- **Agendamentos**: `src/features/agenda/services/agendaService.ts`
+- **Prontuários**: `src/features/medical-records/services/medicalRecordsService.ts`
+- **Financeiro**: `src/features/financial/services/financialService.ts`
+- **Comunicações**: `src/features/communications/services/communicationsService.ts`
+- **Notificações**: `src/features/notifications/services/notificationsService.ts`
+
+### Exemplo de uso:
 
 ```typescript
-import { fetchMedicalRecords, createMedicalRecord } from '@/services/jsonServerApi'
+import { medicalRecordsService } from '@/features/medical-records/services'
 
-// Buscar registros
-const records = await fetchMedicalRecords()
+// Buscar todos os registros
+const records = await medicalRecordsService.list()
+
+// Buscar por paciente
+const patientRecords = await medicalRecordsService.getByPatient('1')
 
 // Criar novo registro
-const newRecord = await createMedicalRecord({
+const newRecord = await medicalRecordsService.create({
   patientId: '1',
   date: '2024-12-10',
   content: 'Nova evolução...',
   category: 'evolucao',
   createdBy: 'Dra. Ana Carolina Silva'
 })
+
+// Atualizar registro
+const updated = await medicalRecordsService.update('1', {
+  content: 'Conteúdo atualizado...'
+})
+
+// Deletar registro
+await medicalRecordsService.delete('1')
 ```
+
+### Cliente HTTP Base
+
+Todos os services utilizam o cliente HTTP base em `src/services/jsonServerClient.ts`, que centraliza a comunicação com o json-server.
 
 ## Variáveis de ambiente
 
@@ -104,5 +130,6 @@ NEXT_PUBLIC_JSON_SERVER_URL=http://localhost:3001
 ## Notas
 
 - O json-server salva alterações automaticamente no `db.json`
-- Em produção, substitua por uma API real
-- O serviço `jsonServerApi.ts` tem fallback para dados mock em caso de erro
+- Em produção, substitua o `jsonServerClient` por uma API real
+- Os services têm tratamento de erro e retornam arrays vazios em caso de falha
+- A arquitetura permite fácil migração para uma API real, bastando substituir o cliente HTTP base

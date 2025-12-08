@@ -1,38 +1,138 @@
-import { api } from '@/services/api'
+import { jsonServerClient } from '@/services/jsonServerClient'
 import type { Appointment } from '@/types'
 
 export interface CreateAppointmentData {
   patientId: string
+  patientName: string
   date: string
   time: string
   duration: number
+  status: 'scheduled' | 'confirmed' | 'completed' | 'cancelled' | 'no-show'
   type: 'presencial' | 'teleconsulta'
+  paymentStatus: 'pending' | 'paid' | 'partial'
+  value: number
   notes?: string
+  meetingLink?: string
 }
 
-export const agendaService = {
-  async list(date?: string): Promise<Appointment[]> {
-    return api.get('/appointments', date ? { params: { date } } : undefined)
-  },
+export interface UpdateAppointmentData {
+  date?: string
+  time?: string
+  status?: Appointment['status']
+  notes?: string
+  meetingLink?: string
+}
+
+export interface AppointmentStats {
+  total: number
+  completed: number
+  cancelled: number
+  noShow: number
+  byDay: Record<string, number>
+  byType: Record<string, number>
+}
+
+class AgendaService {
+  private readonly endpoint = '/appointments'
+
+  async list(): Promise<Appointment[]> {
+    try {
+      return await jsonServerClient.get<Appointment[]>(this.endpoint)
+    } catch (error) {
+      console.error('Error fetching appointments:', error)
+      return []
+    }
+  }
+
+  async getById(id: string): Promise<Appointment> {
+    return jsonServerClient.get<Appointment>(`${this.endpoint}/${id}`)
+  }
 
   async create(data: CreateAppointmentData): Promise<Appointment> {
-    return api.post('/appointments', data)
-  },
+    return jsonServerClient.post<Appointment>(this.endpoint, data)
+  }
 
-  async update(id: string, data: Partial<CreateAppointmentData>): Promise<Appointment> {
-    return api.put(`/appointments/${id}`, data)
-  },
+  async update(id: string, data: UpdateAppointmentData): Promise<Appointment> {
+    return jsonServerClient.patch<Appointment>(`${this.endpoint}/${id}`, data)
+  }
 
   async delete(id: string): Promise<void> {
-    return api.delete(`/appointments/${id}`)
-  },
+    return jsonServerClient.delete<void>(`${this.endpoint}/${id}`)
+  }
 
-  async confirm(id: string): Promise<Appointment> {
-    return api.post(`/appointments/${id}/confirm`)
-  },
+  async getByDate(date: string): Promise<Appointment[]> {
+    try {
+      const appointments = await this.list()
+      return appointments.filter((apt) => apt.date === date)
+    } catch (error) {
+      console.error('Error fetching appointments by date:', error)
+      return []
+    }
+  }
 
-  async cancel(id: string, reason?: string): Promise<Appointment> {
-    return api.post(`/appointments/${id}/cancel`, { reason })
-  },
+  async getByPatient(patientId: string): Promise<Appointment[]> {
+    try {
+      const appointments = await this.list()
+      return appointments.filter((apt) => apt.patientId === patientId)
+    } catch (error) {
+      console.error('Error fetching appointments by patient:', error)
+      return []
+    }
+  }
+
+  async getByStatus(status: Appointment['status']): Promise<Appointment[]> {
+    try {
+      const appointments = await this.list()
+      return appointments.filter((apt) => apt.status === status)
+    } catch (error) {
+      console.error('Error fetching appointments by status:', error)
+      return []
+    }
+  }
+
+  async getByDateRange(startDate: string, endDate: string): Promise<Appointment[]> {
+    try {
+      const appointments = await this.list()
+      return appointments.filter((appointment) => {
+        const appointmentDate = new Date(appointment.date)
+        const start = new Date(startDate)
+        const end = new Date(endDate)
+        return appointmentDate >= start && appointmentDate <= end
+      })
+    } catch (error) {
+      console.error('Error fetching appointments by date range:', error)
+      return []
+    }
+  }
+
+  calculateStats(appointments: Appointment[]): AppointmentStats {
+    const total = appointments.length
+    const completed = appointments.filter((a) => a.status === 'completed').length
+    const cancelled = appointments.filter((a) => a.status === 'cancelled').length
+    const noShow = appointments.filter((a) => a.status === 'no-show').length
+
+    const byDay: Record<string, number> = {}
+    const byType: Record<string, number> = {}
+
+    appointments.forEach((appointment) => {
+      // Por dia da semana
+      const date = new Date(appointment.date)
+      const dayName = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][date.getDay()]
+      byDay[dayName] = (byDay[dayName] || 0) + 1
+
+      // Por tipo
+      byType[appointment.type] = (byType[appointment.type] || 0) + 1
+    })
+
+    return {
+      total,
+      completed,
+      cancelled,
+      noShow,
+      byDay,
+      byType,
+    }
+  }
 }
 
+export const agendaService = new AgendaService()

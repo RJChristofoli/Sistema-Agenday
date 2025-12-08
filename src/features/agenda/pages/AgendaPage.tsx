@@ -1,62 +1,68 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, Video, Clock, MapPin } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Button } from '@/components/ui/button'
-import { mockAppointments, mockPatients } from '@/data/mockData'
+import { patientsService } from '../../patients/services/patientsService'
+import { agendaService } from '../services/agendaService'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from 'sonner'
+import { useAgenda } from '../hooks/useAgenda'
+import type { Patient } from '@/types'
 
 const weekDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 const hours = Array.from({ length: 11 }, (_, i) => `${String(8 + i).padStart(2, '0')}:00`)
 
 export function AgendaPage() {
-  const [currentDate, setCurrentDate] = useState(new Date(2024, 11, 7))
-  const [view, setView] = useState<'day' | 'week' | 'month'>('week')
+  const {
+    currentDate,
+    view,
+    setView,
+    setCurrentDate,
+    getWeekDates,
+    getAppointmentsForDate,
+    navigateDate,
+    appointments,
+    loading,
+    refresh,
+  } = useAgenda()
+  const [patients, setPatients] = useState<Patient[]>([])
   const [isNewAppointmentOpen, setIsNewAppointmentOpen] = useState(false)
 
-  const getWeekDates = () => {
-    const start = new Date(currentDate)
-    start.setDate(start.getDate() - start.getDay())
-    return Array.from({ length: 7 }, (_, i) => {
-      const date = new Date(start)
-      date.setDate(date.getDate() + i)
-      return date
-    })
+  useEffect(() => {
+    loadPatients()
+  }, [])
+
+  const loadPatients = async () => {
+    try {
+      const data = await patientsService.list()
+      setPatients(data)
+    } catch (error) {
+      console.error('Error loading patients:', error)
+    }
   }
 
   const weekDates = getWeekDates()
-
-  const getAppointmentsForDate = (date: Date) => {
-    const dateStr = date.toISOString().split('T')[0]
-    return mockAppointments.filter((a) => a.date === dateStr)
-  }
 
   const formatDate = (date: Date) => {
     return date.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
   }
 
-  const navigateDate = (direction: 'prev' | 'next') => {
-    const newDate = new Date(currentDate)
-    if (view === 'day') {
-      newDate.setDate(newDate.getDate() + (direction === 'next' ? 1 : -1))
-    } else if (view === 'week') {
-      newDate.setDate(newDate.getDate() + (direction === 'next' ? 7 : -7))
-    } else {
-      newDate.setMonth(newDate.getMonth() + (direction === 'next' ? 1 : -1))
+  const handleNewAppointment = async () => {
+    try {
+      // Aqui você implementaria a lógica de criação usando createAppointment
+      toast.success('Consulta agendada com sucesso!')
+      setIsNewAppointmentOpen(false)
+      await refresh()
+    } catch (error) {
+      toast.error('Erro ao agendar consulta')
     }
-    setCurrentDate(newDate)
-  }
-
-  const handleNewAppointment = () => {
-    toast.success('Consulta agendada com sucesso!')
-    setIsNewAppointmentOpen(false)
   }
 
   return (
@@ -84,7 +90,7 @@ export function AgendaPage() {
                       <SelectValue placeholder="Selecione um paciente" />
                     </SelectTrigger>
                     <SelectContent>
-                      {mockPatients.map((p) => (
+                      {patients.map((p) => (
                         <SelectItem key={p.id} value={p.id}>
                           {p.name}
                         </SelectItem>
@@ -226,13 +232,13 @@ export function AgendaPage() {
         <div className="flex-1 bg-card rounded-xl border border-border p-6 overflow-y-auto animate-fade-in">
           <div className="space-y-4">
             {hours.map((hour) => {
-              const appointments = mockAppointments.filter((a) => a.date === '2024-12-07' && a.time === hour)
+              const dayAppointments = getAppointmentsForDate(currentDate).filter((a) => a.time === hour)
               return (
                 <div key={hour} className="flex gap-4">
                   <div className="w-16 text-sm text-muted-foreground">{hour}</div>
                   <div className="flex-1">
-                    {appointments.length > 0 ? (
-                      appointments.map((apt) => (
+                    {dayAppointments.length > 0 ? (
+                      dayAppointments.map((apt) => (
                         <div
                           key={apt.id}
                           className="p-4 rounded-xl bg-muted/30 border border-border hover:border-primary/30 transition-colors cursor-pointer"

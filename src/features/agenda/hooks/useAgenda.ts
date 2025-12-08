@@ -1,12 +1,30 @@
 'use client'
 
-import { useState, useMemo } from 'react'
-import { mockAppointments } from '@/data/mockData'
+import { useState, useEffect } from 'react'
+import { agendaService } from '../services/agendaService'
 import type { Appointment } from '@/types'
 
 export function useAgenda() {
   const [currentDate, setCurrentDate] = useState(new Date())
   const [view, setView] = useState<'day' | 'week' | 'month'>('week')
+  const [appointments, setAppointments] = useState<Appointment[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    loadAppointments()
+  }, [])
+
+  const loadAppointments = async () => {
+    try {
+      setLoading(true)
+      const data = await agendaService.list()
+      setAppointments(data)
+    } catch (error) {
+      console.error('Error loading appointments:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const getWeekDates = () => {
     const start = new Date(currentDate)
@@ -20,7 +38,7 @@ export function useAgenda() {
 
   const getAppointmentsForDate = (date: Date): Appointment[] => {
     const dateStr = date.toISOString().split('T')[0]
-    return mockAppointments.filter((a) => a.date === dateStr)
+    return appointments.filter((a) => a.date === dateStr)
   }
 
   const navigateDate = (direction: 'prev' | 'next') => {
@@ -43,6 +61,9 @@ export function useAgenda() {
     getWeekDates,
     getAppointmentsForDate,
     navigateDate,
+    appointments,
+    loading,
+    refresh: loadAppointments,
   }
 }
 

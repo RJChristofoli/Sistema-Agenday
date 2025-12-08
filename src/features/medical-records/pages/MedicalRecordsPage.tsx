@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import {
   Search,
   Plus,
@@ -37,307 +37,9 @@ import {
 import { toast } from 'sonner'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale/pt-BR'
+import { medicalRecordsService } from '../services/medicalRecordsService'
+import { patientsService } from '../../patients/services/patientsService'
 import type { MedicalRecord, Patient } from '@/types'
-
-// Mock data - em produção viria do json-server
-const mockPatients: Patient[] = [
-  {
-    id: '1',
-    name: 'Maria Santos',
-    email: 'maria.santos@email.com',
-    phone: '(11) 98765-4321',
-    birthDate: '1990-05-15',
-    cpf: '123.456.789-00',
-    address: 'Rua das Flores, 123 - São Paulo, SP',
-    emergencyContact: '(11) 91234-5678',
-    createdAt: '2024-01-10',
-    lastAppointment: '2024-12-05',
-    status: 'active',
-    consentAccepted: true,
-    consentVersion: '1.2',
-    consentDate: '2024-01-10',
-  },
-  {
-    id: '2',
-    name: 'João Pedro Oliveira',
-    email: 'joao.oliveira@email.com',
-    phone: '(11) 97654-3210',
-    birthDate: '1985-08-22',
-    cpf: '987.654.321-00',
-    address: 'Av. Paulista, 1000 - São Paulo, SP',
-    createdAt: '2024-02-15',
-    lastAppointment: '2024-12-03',
-    status: 'active',
-    consentAccepted: true,
-    consentVersion: '1.2',
-    consentDate: '2024-02-15',
-  },
-  {
-    id: '3',
-    name: 'Carla Mendes',
-    email: 'carla.mendes@email.com',
-    phone: '(11) 96543-2109',
-    birthDate: '1995-12-01',
-    cpf: '456.789.123-00',
-    createdAt: '2024-03-20',
-    status: 'active',
-    consentAccepted: false,
-  },
-  {
-    id: '4',
-    name: 'Roberto Almeida',
-    email: 'roberto.almeida@email.com',
-    phone: '(11) 95432-1098',
-    birthDate: '1978-03-10',
-    cpf: '789.123.456-00',
-    createdAt: '2023-11-05',
-    lastAppointment: '2024-11-28',
-    status: 'inactive',
-    consentAccepted: true,
-    consentVersion: '1.1',
-    consentDate: '2023-11-05',
-  },
-  {
-    id: '5',
-    name: 'Fernanda Costa',
-    email: 'fernanda.costa@email.com',
-    phone: '(11) 94321-0987',
-    birthDate: '1992-07-18',
-    cpf: '321.654.987-00',
-    createdAt: '2024-06-01',
-    lastAppointment: '2024-12-06',
-    status: 'active',
-    consentAccepted: true,
-    consentVersion: '1.2',
-    consentDate: '2024-06-01',
-  },
-  {
-    id: '6',
-    name: 'Lucas Ferreira',
-    email: 'lucas.ferreira@email.com',
-    phone: '(11) 93210-9876',
-    birthDate: '1988-04-25',
-    cpf: '654.321.987-00',
-    address: 'Rua Augusta, 500 - São Paulo, SP',
-    emergencyContact: '(11) 91111-2222',
-    createdAt: '2024-04-10',
-    lastAppointment: '2024-12-04',
-    status: 'active',
-    consentAccepted: true,
-    consentVersion: '1.2',
-    consentDate: '2024-04-10',
-  },
-  {
-    id: '7',
-    name: 'Ana Paula Rodrigues',
-    email: 'ana.rodrigues@email.com',
-    phone: '(11) 92109-8765',
-    birthDate: '1993-09-12',
-    cpf: '147.258.369-00',
-    address: 'Av. Faria Lima, 2000 - São Paulo, SP',
-    createdAt: '2024-05-15',
-    lastAppointment: '2024-12-02',
-    status: 'active',
-    consentAccepted: true,
-    consentVersion: '1.2',
-    consentDate: '2024-05-15',
-  },
-  {
-    id: '8',
-    name: 'Pedro Henrique Souza',
-    email: 'pedro.souza@email.com',
-    phone: '(11) 91098-7654',
-    birthDate: '1987-11-30',
-    cpf: '258.369.147-00',
-    address: 'Rua Oscar Freire, 800 - São Paulo, SP',
-    createdAt: '2024-07-20',
-    lastAppointment: '2024-12-01',
-    status: 'active',
-    consentAccepted: true,
-    consentVersion: '1.2',
-    consentDate: '2024-07-20',
-  },
-]
-
-const mockMedicalRecords: MedicalRecord[] = [
-  {
-    id: '1',
-    patientId: '1',
-    date: '2024-12-05',
-    category: 'evolucao',
-    content:
-      'Paciente relatou melhora significativa nos sintomas de ansiedade após início da medicação. Mantém prática regular de exercícios de respiração. Próxima sessão: continuar trabalho com técnicas de exposição gradual.',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-    attachments: [
-      {
-        id: '1',
-        name: 'questionario_ansiedade.pdf',
-        type: 'pdf',
-        url: '#',
-        uploadedAt: '2024-12-05T10:00:00',
-      },
-    ],
-  },
-  {
-    id: '2',
-    patientId: '1',
-    date: '2024-11-28',
-    category: 'evolucao',
-    content:
-      'Sessão focada em técnicas de reestruturação cognitiva. Paciente identificou pensamentos automáticos negativos relacionados ao trabalho. Tarefa de casa: registro de pensamentos.',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-  },
-  {
-    id: '3',
-    patientId: '1',
-    date: '2024-10-15',
-    category: 'anamnese',
-    content:
-      'Anamnese inicial realizada. Paciente apresenta histórico de ansiedade generalizada há 3 anos. Relata episódios de pânico ocasionais. Uso de medicação controlada (Sertralina 50mg). Sem histórico familiar relevante.',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-  },
-  {
-    id: '4',
-    patientId: '2',
-    date: '2024-12-03',
-    category: 'evolucao',
-    content:
-      'Primeira sessão de acompanhamento após férias. Paciente retornou com níveis de estresse elevados devido a demandas profissionais. Revisamos estratégias de gerenciamento de tempo.',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-  },
-  {
-    id: '5',
-    patientId: '2',
-    date: '2024-11-15',
-    category: 'observacao',
-    content:
-      'Observação: Paciente chegou 15 minutos atrasado. Relatou dificuldades com transporte. Sugerido agendamento em horário mais flexível.',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-  },
-  {
-    id: '6',
-    patientId: '3',
-    date: '2024-11-20',
-    category: 'avaliacao',
-    content:
-      'Avaliação psicológica completa realizada. Aplicados testes: BDI-II, BAI, GAD-7. Resultados indicam sintomas moderados de depressão e ansiedade. Plano de tratamento estabelecido.',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-    attachments: [
-      {
-        id: '2',
-        name: 'resultados_avaliacao.pdf',
-        type: 'pdf',
-        url: '#',
-        uploadedAt: '2024-11-20T14:30:00',
-      },
-    ],
-  },
-  {
-    id: '7',
-    patientId: '5',
-    date: '2024-12-06',
-    category: 'evolucao',
-    content:
-      'Sessão produtiva. Paciente demonstrou boa adesão ao tratamento. Trabalhamos técnicas de mindfulness. Próxima sessão focada em regulação emocional.',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-  },
-  {
-    id: '8',
-    patientId: '6',
-    date: '2024-12-04',
-    category: 'evolucao',
-    content:
-      'Paciente apresentou progresso significativo no manejo de sintomas de ansiedade social. Trabalhamos exposição gradual em situações sociais. Relatou melhora na confiança.',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-  },
-  {
-    id: '9',
-    patientId: '6',
-    date: '2024-11-20',
-    category: 'anamnese',
-    content:
-      'Anamnese inicial. Paciente relata ansiedade social desde adolescência. Evita situações sociais e apresenta sintomas físicos (sudorese, taquicardia) em contextos sociais.',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-  },
-  {
-    id: '10',
-    patientId: '7',
-    date: '2024-12-02',
-    category: 'evolucao',
-    content:
-      'Sessão focada em luto e perda. Paciente está processando perda recente de familiar. Trabalhamos técnicas de aceitação e processamento emocional.',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-  },
-  {
-    id: '11',
-    patientId: '7',
-    date: '2024-11-18',
-    category: 'avaliacao',
-    content:
-      'Avaliação inicial. Paciente apresenta sintomas de depressão reativa após perda. Escala PHQ-9 aplicada: pontuação 18 (depressão moderada).',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-  },
-  {
-    id: '12',
-    patientId: '8',
-    date: '2024-12-01',
-    category: 'evolucao',
-    content:
-      'Paciente relatou melhora nos padrões de sono após implementação de higiene do sono. Redução de pensamentos ruminativos antes de dormir.',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-  },
-  {
-    id: '13',
-    patientId: '8',
-    date: '2024-11-10',
-    category: 'anamnese',
-    content:
-      'Anamnese inicial. Paciente relata insônia crônica há 2 anos, associada a estresse profissional. Uso de medicação para sono (Zolpidem 10mg).',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-  },
-  {
-    id: '14',
-    patientId: '10',
-    date: '2024-11-29',
-    category: 'evolucao',
-    content:
-      'Sessão de manutenção. Paciente mantém estabilidade emocional. Trabalhamos prevenção de recaída e estratégias de enfrentamento.',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-  },
-  {
-    id: '15',
-    patientId: '10',
-    date: '2024-10-15',
-    category: 'avaliacao',
-    content:
-      'Avaliação de progresso. Comparação com avaliação inicial mostra melhora significativa. Redução de 60% nos sintomas de ansiedade.',
-    createdBy: 'Dra. Ana Carolina Silva',
-    version: 1,
-    attachments: [
-      {
-        id: '3',
-        name: 'comparativo_avaliacao.pdf',
-        type: 'pdf',
-        url: '#',
-        uploadedAt: '2024-10-15T16:00:00',
-      },
-    ],
-  },
-]
 
 const categoryLabels: Record<string, string> = {
   evolucao: 'Evolução',
@@ -364,10 +66,34 @@ export function MedicalRecordsPage() {
   const [selectedRecord, setSelectedRecord] = useState<MedicalRecord | null>(null)
   const [viewMode, setViewMode] = useState<'list' | 'timeline'>('list')
   const [groupByPatient, setGroupByPatient] = useState(false)
+  const [records, setRecords] = useState<MedicalRecord[]>([])
+  const [patients, setPatients] = useState<Patient[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    loadData()
+  }, [])
+
+  const loadData = async () => {
+    try {
+      setLoading(true)
+      const [recordsData, patientsData] = await Promise.all([
+        medicalRecordsService.list(),
+        patientsService.list(),
+      ])
+      setRecords(recordsData)
+      setPatients(patientsData)
+    } catch (error) {
+      console.error('Error loading data:', error)
+      toast.error('Erro ao carregar dados')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const filteredRecords = useMemo(() => {
-    return mockMedicalRecords.filter((record) => {
-      const patient = mockPatients.find((p) => p.id === record.patientId)
+    return records.filter((record) => {
+      const patient = patients.find((p) => p.id === record.patientId)
       const matchesSearch =
         patient?.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
         record.content.toLowerCase().includes(searchTerm.toLowerCase())
@@ -377,7 +103,7 @@ export function MedicalRecordsPage() {
 
       return matchesSearch && matchesPatient && matchesCategory && matchesDate
     })
-  }, [searchTerm, selectedPatient, selectedCategory, dateFilter])
+  }, [records, patients, searchTerm, selectedPatient, selectedCategory, dateFilter])
 
   const groupedRecords = useMemo(() => {
     if (!groupByPatient) return null
@@ -394,23 +120,29 @@ export function MedicalRecordsPage() {
   }, [filteredRecords, groupByPatient])
 
   const stats = useMemo(() => {
-    const total = mockMedicalRecords.length
-    const byCategory = mockMedicalRecords.reduce((acc, record) => {
+    const total = records.length
+    const byCategory = records.reduce((acc, record) => {
       const cat = record.category || 'outro'
       acc[cat] = (acc[cat] || 0) + 1
       return acc
     }, {} as Record<string, number>)
-    const byPatient = mockMedicalRecords.reduce((acc, record) => {
+    const byPatient = records.reduce((acc, record) => {
       acc[record.patientId] = (acc[record.patientId] || 0) + 1
       return acc
     }, {} as Record<string, number>)
 
     return { total, byCategory, byPatient }
-  }, [])
+  }, [records])
 
-  const handleNewRecord = () => {
-    toast.success('Registro criado com sucesso!')
-    setIsNewRecordOpen(false)
+  const handleNewRecord = async () => {
+    try {
+      // TODO: Implementar criação de registro com dados do formulário
+      toast.success('Registro criado com sucesso!')
+      setIsNewRecordOpen(false)
+      await loadData()
+    } catch (error) {
+      toast.error('Erro ao criar registro')
+    }
   }
 
   const handleExport = () => {
@@ -419,7 +151,7 @@ export function MedicalRecordsPage() {
   }
 
   const getPatientName = (patientId: string) => {
-    return mockPatients.find((p) => p.id === patientId)?.name || 'Paciente desconhecido'
+    return patients.find((p) => p.id === patientId)?.name || 'Paciente desconhecido'
   }
 
   return (
@@ -453,7 +185,7 @@ export function MedicalRecordsPage() {
                           <SelectValue placeholder="Selecione um paciente" />
                         </SelectTrigger>
                         <SelectContent>
-                          {mockPatients.map((p) => (
+                          {patients.map((p) => (
                             <SelectItem key={p.id} value={p.id}>
                               {p.name}
                             </SelectItem>
@@ -571,7 +303,7 @@ export function MedicalRecordsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos os pacientes</SelectItem>
-                {mockPatients.map((p) => (
+                {patients.map((p) => (
                   <SelectItem key={p.id} value={p.id}>
                     {p.name}
                   </SelectItem>
@@ -697,7 +429,7 @@ export function MedicalRecordsPage() {
           filteredRecords
             .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
             .map((record) => {
-              const patient = mockPatients.find((p) => p.id === record.patientId)
+              const patient = patients.find((p) => p.id === record.patientId)
               return (
                 <Card key={record.id} className="hover:shadow-md transition-shadow">
                   <CardContent className="pt-6">

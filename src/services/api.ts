@@ -1,84 +1,88 @@
-// API Service para consumir dados do json-server
-// Em desenvolvimento, o json-server roda na porta 3001
-// Execute: npm run json-server
+/**
+ * Cliente HTTP base para APIs reais (produção)
+ * Separado do json-server que é apenas para desenvolvimento
+ */
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000'
 
-export async function fetchPatients() {
-  const response = await fetch(`${API_BASE_URL}/patients`)
-  if (!response.ok) {
-    throw new Error('Failed to fetch patients')
+class ApiClient {
+  private baseURL: string
+
+  constructor(baseURL: string = API_BASE_URL) {
+    this.baseURL = baseURL
   }
-  return response.json()
-}
 
-export async function fetchMedicalRecords() {
-  const response = await fetch(`${API_BASE_URL}/medicalRecords`)
-  if (!response.ok) {
-    throw new Error('Failed to fetch medical records')
-  }
-  return response.json()
-}
+  private async request<T>(endpoint: string, config: RequestInit = {}): Promise<T> {
+    const url = `${this.baseURL}${endpoint}`
 
-export async function fetchMedicalRecordById(id: string) {
-  const response = await fetch(`${API_BASE_URL}/medicalRecords/${id}`)
-  if (!response.ok) {
-    throw new Error('Failed to fetch medical record')
-  }
-  return response.json()
-}
-
-export async function createMedicalRecord(record: {
-  patientId: string
-  date: string
-  content: string
-  category?: string
-  createdBy: string
-}) {
-  const response = await fetch(`${API_BASE_URL}/medicalRecords`, {
-    method: 'POST',
-    headers: {
+    const defaultHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      ...record,
-      version: 1,
-    }),
-  })
-  if (!response.ok) {
-    throw new Error('Failed to create medical record')
+    }
+
+    // Adicionar token de autenticação se existir
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
+    if (token) {
+      defaultHeaders['Authorization'] = `Bearer ${token}`
+    }
+
+    const response = await fetch(url, {
+      ...config,
+      headers: {
+        ...defaultHeaders,
+        ...config.headers,
+      },
+    })
+
+    if (!response.ok) {
+      const errorMessage = await response.text().catch(() => 'Unknown error')
+      throw new Error(`HTTP ${response.status}: ${errorMessage}`)
+    }
+
+    // Se a resposta estiver vazia (DELETE), retorna void
+    if (response.status === 204 || response.headers.get('content-length') === '0') {
+      return undefined as T
+    }
+
+    return response.json()
   }
-  return response.json()
+
+  async get<T>(endpoint: string, config?: RequestInit): Promise<T> {
+    return this.request<T>(endpoint, {
+      method: 'GET',
+      ...config,
+    })
+  }
+
+  async post<T>(endpoint: string, data?: unknown, config?: RequestInit): Promise<T> {
+    return this.request<T>(endpoint, {
+      method: 'POST',
+      body: data ? JSON.stringify(data) : undefined,
+      ...config,
+    })
+  }
+
+  async patch<T>(endpoint: string, data?: unknown, config?: RequestInit): Promise<T> {
+    return this.request<T>(endpoint, {
+      method: 'PATCH',
+      body: data ? JSON.stringify(data) : undefined,
+      ...config,
+    })
+  }
+
+  async put<T>(endpoint: string, data?: unknown, config?: RequestInit): Promise<T> {
+    return this.request<T>(endpoint, {
+      method: 'PUT',
+      body: data ? JSON.stringify(data) : undefined,
+      ...config,
+    })
+  }
+
+  async delete<T>(endpoint: string, config?: RequestInit): Promise<T> {
+    return this.request<T>(endpoint, {
+      method: 'DELETE',
+      ...config,
+    })
+  }
 }
 
-export async function fetchAppointments() {
-  const response = await fetch(`${API_BASE_URL}/appointments`)
-  if (!response.ok) {
-    throw new Error('Failed to fetch appointments')
-  }
-  return response.json()
-}
-
-export async function fetchPayments() {
-  const response = await fetch(`${API_BASE_URL}/payments`)
-  if (!response.ok) {
-    throw new Error('Failed to fetch payments')
-  }
-  return response.json()
-}
-
-export async function fetchMessageTemplates() {
-  const response = await fetch(`${API_BASE_URL}/messageTemplates`)
-  if (!response.ok) {
-    throw new Error('Failed to fetch message templates')
-  }
-  return response.json()
-}
-
-export async function fetchNotifications() {
-  const response = await fetch(`${API_BASE_URL}/notifications`)
-  if (!response.ok) {
-    throw new Error('Failed to fetch notifications')
-  }
-  return response.json()
-}
+export const api = new ApiClient()
