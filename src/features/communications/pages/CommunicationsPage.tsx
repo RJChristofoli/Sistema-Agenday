@@ -171,7 +171,11 @@ export function CommunicationsPage() {
                       }
                     />
                   </div>
-                  <Button onClick={handleSendMessage} className="w-full btn-gradient gap-2">
+                  <Button 
+                    type="button"
+                    onClick={handleSendMessage} 
+                    className="w-full btn-gradient gap-2"
+                  >
                     <Send className="h-4 w-4" />
                     Enviar
                   </Button>

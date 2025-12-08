@@ -59,6 +59,7 @@ export interface MedicalRecord {
   patientId: string
   date: string
   content: string
+  category?: 'evolucao' | 'anamnese' | 'avaliacao' | 'observacao' | 'outro'
   attachments?: Attachment[]
   createdBy: string
   version: number
