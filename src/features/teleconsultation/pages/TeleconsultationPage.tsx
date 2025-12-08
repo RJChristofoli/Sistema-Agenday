@@ -1,17 +1,287 @@
 'use client'
 
+import { useState } from 'react'
+import { Video, ExternalLink, Copy, Clock, Calendar, Settings, Plus, Check } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
-import { Video } from 'lucide-react'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { Button } from '@/components/ui/button'
+import { mockAppointments } from '@/data/mockData'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { toast } from 'sonner'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 export function TeleconsultationPage() {
+  const [isConfigOpen, setIsConfigOpen] = useState(false)
+  const [copiedLink, setCopiedLink] = useState<string | null>(null)
+
+  const teleconsultas = mockAppointments.filter((a) => a.type === 'teleconsulta')
+  const todayTeleconsultas = teleconsultas.filter((a) => a.date === '2024-12-07')
+  const upcomingTeleconsultas = teleconsultas.filter((a) => a.date > '2024-12-07')
+
+  const copyToClipboard = (link: string, id: string) => {
+    navigator.clipboard.writeText(link)
+    setCopiedLink(id)
+    toast.success('Link copiado para a área de transferência!')
+    setTimeout(() => setCopiedLink(null), 2000)
+  }
+
+  const generateNewLink = () => {
+    toast.success('Novo link de teleconsulta gerado!')
+  }
+
   return (
     <div className="p-6 lg:p-8">
-      <PageHeader title="Teleconsulta" subtitle="Consultas online com pacientes" />
-      <div className="bg-card rounded-xl border border-border p-12 text-center">
-        <Video className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
-        <p className="text-muted-foreground">Funcionalidade de teleconsulta em desenvolvimento</p>
+      <PageHeader
+        title="Teleconsulta"
+        subtitle="Gerencie suas sessões online"
+        action={
+          <div className="flex gap-2">
+            <Dialog open={isConfigOpen} onOpenChange={setIsConfigOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" className="gap-2">
+                  <Settings className="h-4 w-4" />
+                  Configurações
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Configurações de Teleconsulta</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-6 py-4">
+                  <div className="space-y-2">
+                    <Label>Plataforma padrão</Label>
+                    <Select defaultValue="google-meet">
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="google-meet">Google Meet</SelectItem>
+                        <SelectItem value="zoom">Zoom</SelectItem>
+                        <SelectItem value="teams">Microsoft Teams</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label>Gerar link automaticamente</Label>
+                      <p className="text-sm text-muted-foreground">Criar link ao agendar teleconsulta</p>
+                    </div>
+                    <Switch defaultChecked />
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label>Enviar link por e-mail</Label>
+                      <p className="text-sm text-muted-foreground">Notificar paciente com o link</p>
+                    </div>
+                    <Switch defaultChecked />
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label>Lembrete 15 min antes</Label>
+                      <p className="text-sm text-muted-foreground">Enviar lembrete antes da sessão</p>
+                    </div>
+                    <Switch defaultChecked />
+                  </div>
+
+                  <Button className="w-full btn-gradient" onClick={() => setIsConfigOpen(false)}>
+                    Salvar Configurações
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+
+            <Button className="btn-gradient gap-2" onClick={generateNewLink}>
+              <Plus className="h-4 w-4" />
+              Nova Teleconsulta
+            </Button>
+          </div>
+        }
+      />
+
+      {/* Stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+        <div className="stat-card">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-xl bg-primary/10">
+              <Video className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-foreground">{todayTeleconsultas.length}</p>
+              <p className="text-sm text-muted-foreground">Hoje</p>
+            </div>
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-xl bg-info/10">
+              <Calendar className="h-5 w-5 text-info" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-foreground">{upcomingTeleconsultas.length}</p>
+              <p className="text-sm text-muted-foreground">Próximos dias</p>
+            </div>
+          </div>
+        </div>
+        <div className="stat-card">
+          <div className="flex items-center gap-3">
+            <div className="p-3 rounded-xl bg-success/10">
+              <Check className="h-5 w-5 text-success" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-foreground">12</p>
+              <p className="text-sm text-muted-foreground">Realizadas no mês</p>
+            </div>
+          </div>
+        </div>
       </div>
+
+      <Tabs defaultValue="today" className="space-y-6">
+        <TabsList>
+          <TabsTrigger value="today">Hoje ({todayTeleconsultas.length})</TabsTrigger>
+          <TabsTrigger value="upcoming">Próximas ({upcomingTeleconsultas.length})</TabsTrigger>
+          <TabsTrigger value="history">Histórico</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="today" className="space-y-4 animate-fade-in">
+          {todayTeleconsultas.length > 0 ? (
+            todayTeleconsultas.map((apt, index) => (
+              <div
+                key={apt.id}
+                className="bg-card rounded-xl border border-border p-5 animate-slide-up"
+                style={{ animationDelay: `${index * 0.1}s` }}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-full bg-info/10 flex items-center justify-center">
+                      <Video className="h-6 w-6 text-info" />
+                    </div>
+                    <div>
+                      <h3 className="font-semibold text-foreground">{apt.patientName}</h3>
+                      <div className="flex items-center gap-3 mt-1 text-sm text-muted-foreground">
+                        <span className="flex items-center gap-1">
+                          <Clock className="h-4 w-4" />
+                          {apt.time} - {apt.duration} min
+                        </span>
+                        <StatusBadge status={apt.status} />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {apt.meetingLink && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => copyToClipboard(apt.meetingLink!, apt.id)}
+                        >
+                          {copiedLink === apt.id ? (
+                            <Check className="h-4 w-4 text-success" />
+                          ) : (
+                            <Copy className="h-4 w-4" />
+                          )}
+                        </Button>
+                        <a href={apt.meetingLink} target="_blank" rel="noopener noreferrer">
+                          <Button className="btn-gradient gap-2">
+                            <ExternalLink className="h-4 w-4" />
+                            Iniciar Sessão
+                          </Button>
+                        </a>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {apt.meetingLink && (
+                  <div className="mt-4 p-3 bg-muted/30 rounded-lg">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-muted-foreground">Link:</span>
+                      <code className="text-xs text-foreground bg-muted px-2 py-1 rounded flex-1 truncate">
+                        {apt.meetingLink}
+                      </code>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))
+          ) : (
+            <div className="text-center py-12 bg-card rounded-xl border border-border">
+              <Video className="h-12 w-12 mx-auto text-muted-foreground/50 mb-3" />
+              <p className="text-muted-foreground">Nenhuma teleconsulta agendada para hoje</p>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="upcoming" className="space-y-4 animate-fade-in">
+          {upcomingTeleconsultas.map((apt, index) => (
+            <div
+              key={apt.id}
+              className="bg-card rounded-xl border border-border p-5 animate-slide-up"
+              style={{ animationDelay: `${index * 0.1}s` }}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 rounded-full bg-info/10 flex items-center justify-center">
+                    <Video className="h-6 w-6 text-info" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-foreground">{apt.patientName}</h3>
+                    <div className="flex items-center gap-3 mt-1 text-sm text-muted-foreground">
+                      <span className="flex items-center gap-1">
+                        <Calendar className="h-4 w-4" />
+                        {new Date(apt.date).toLocaleDateString('pt-BR')}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Clock className="h-4 w-4" />
+                        {apt.time}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <StatusBadge status={apt.status} />
+              </div>
+            </div>
+          ))}
+        </TabsContent>
+
+        <TabsContent value="history" className="animate-fade-in">
+          <div className="bg-card rounded-xl border border-border p-6">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
+                    <Video className="h-5 w-5 text-muted-foreground" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-foreground">Maria Santos</p>
+                    <p className="text-sm text-muted-foreground">05/12/2024 às 14:00 • 50 min</p>
+                  </div>
+                </div>
+                <StatusBadge status="completed" />
+              </div>
+              <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
+                    <Video className="h-5 w-5 text-muted-foreground" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-foreground">João Pedro Oliveira</p>
+                    <p className="text-sm text-muted-foreground">03/12/2024 às 10:00 • 50 min</p>
+                  </div>
+                </div>
+                <StatusBadge status="completed" />
+              </div>
+            </div>
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }
-
